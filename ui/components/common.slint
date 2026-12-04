@@ -63,12 +63,10 @@ export component LoadingSpinner inherits Rectangle {
 
 // Full-window backdrop for dialogs: dims what is behind and drives the entry animation.
 export component DialogScrim inherits Rectangle {
-    in property <bool> animated: false;
     in property <float> dim: 0.45;
-    // 0 → 1 once the dialog appears; dialog cards bind their opacity/scale to it.
     out property <float> progress: 0;
     animate progress {
-        duration: root.animated ? 240ms : 0ms;
+        duration: 240ms;
         easing: cubic-bezier(0.2, 0.9, 0.3, 1);
     }
     init => { self.progress = 1; }

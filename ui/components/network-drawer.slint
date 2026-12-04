@@ -29,7 +29,6 @@ export component NetworkDrawer inherits Rectangle {
     in-out property <string> wifi-target;
     in-out property <string> wifi-password;
     in property <bool> dashboard-picker-open;
-    in property <bool> gpu-effects;
     pure callback fill-text(string, string, string) -> string;
     callback drawer-command(string, string, string);
     pure callback loc(string) -> string;
@@ -360,7 +359,6 @@ export component NetworkDrawer inherits Rectangle {
     }
 
     if root.network-drawer-open && root.saved-wifi-open : saved-wifi-dialog := DialogScrim {
-        animated: root.gpu-effects;
         TouchArea { }
         Md3Card {
             opacity: saved-wifi-dialog.progress;
@@ -406,7 +404,6 @@ export component NetworkDrawer inherits Rectangle {
         }
     }
     if root.network-drawer-open && root.confirm-forget != "" : forget-wifi-dialog := DialogScrim {
-        animated: root.gpu-effects;
         TouchArea { }
         Md3Card {
             opacity: forget-wifi-dialog.progress;

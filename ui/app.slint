@@ -185,21 +185,16 @@ export component App inherits Window {
             }
         }
     }
-    // Motion: enabled from Rust only when rendering through Vulkan.
-    in-out property <bool> gpu-effects: false;
     property <bool> connection-overlay-shown: root.connection != "Connected";
     property <bool> intro-running: false;
     property <duration> intro-start;
     property <bool> page-running: false;
     property <duration> page-start;
-    // 0 → 1 over the startup animation / a page switch; 1 when idle.
-    // animation-tick() is only read while running, so idle frames stay idle.
     property <float> intro: root.intro-running && !root.connection-overlay-shown
         ? clamp((animation-tick() - root.intro-start) / 1100ms, 0, 1) : 1;
     property <float> page-reveal: root.page-running
         ? root.ease-out(clamp((animation-tick() - root.page-start) / 340ms, 0, 1)) : 1;
     pure function ease-out(t: float) -> float { return 1 - pow(1 - t, 3); }
-    // Eased progress of an intro stage running from `from` to `to` (fractions of the intro).
     pure function stage(from: float, to: float) -> float {
         return root.ease-out(clamp((root.intro - from) / (to - from), 0, 1));
     }
@@ -207,16 +202,10 @@ export component App inherits Window {
         root.intro-start = animation-tick();
         root.intro-running = true;
     }
-    public function enable-gpu-effects() {
-        if root.gpu-effects { return; }
-        root.gpu-effects = true;
-        // The backend may have connected before the renderer draws its first frame.
-        if !root.connection-overlay-shown { root.start-intro(); }
-    }
     changed connection-overlay-shown => {
         if root.connection-overlay-shown {
             root.intro-running = false;
-        } else if root.gpu-effects {
+        } else {
             root.start-intro();
         }
     }
@@ -228,21 +217,17 @@ export component App inherits Window {
             if root.page-running && animation-tick() - root.page-start > 380ms { root.page-running = false; }
         }
     }
-    // Swipe between pages: the outgoing page stays alive until the swipe ends.
     property <int> previous-page: 0;
     function go-to(target: int) {
         if target == root.page || (target == 5 && !root.dev-page-enabled) { return; }
-        if root.gpu-effects {
-            root.previous-page = root.page;
-            root.page-start = animation-tick();
-            root.page-running = true;
-        }
+        root.previous-page = root.page;
+        root.page-start = animation-tick();
+        root.page-running = true;
         root.page = target;
     }
     pure function page-shown(index: int) -> bool {
         return root.page == index || (root.page-running && root.previous-page == index);
     }
-    // Pages to the right of the current one enter from the right, and vice versa.
     pure function page-x(index: int) -> length {
         if !root.page-running || root.previous-page == root.page { return 0px; }
         let direction = root.page > root.previous-page ? 1 : -1;
@@ -516,7 +501,6 @@ export component App inherits Window {
         wifi-target <=> root.wifi-target;
         wifi-password <=> root.wifi-password;
         dashboard-picker-open: root.dashboard-picker-open;
-        gpu-effects: root.gpu-effects;
         fill-text(text, marker, value) => { return root.fill-text(text, marker, value); }
         drawer-command(action, id, password) => { root.drawer-command(action, id, password); }
         loc(key) => { return root.loc(key); }
@@ -526,7 +510,6 @@ export component App inherits Window {
         width: parent.width;
         height: parent.height;
         audio-interfaces: root.audio-interfaces;
-        animated: root.gpu-effects;
         routing: root.routing;
         close => { root.routing = ""; }
         link-output(source, output, linked) => { root.link-output(source, output, linked); }
@@ -541,7 +524,6 @@ export component App inherits Window {
         touch-keyboard-open <=> root.touch-keyboard-open;
         close => { root.dashboard-picker-open = false; }
         wallpaper-picker-loading: root.wallpaper-picker-loading;
-        animated: root.gpu-effects;
         keyboard-height: root.keyboard-height;
         dashboard-picker-kind: root.dashboard-picker-kind;
         dashboard-picker-search <=> root.dashboard-picker-search;
@@ -562,7 +544,6 @@ export component App inherits Window {
         touch-keyboard-open <=> root.touch-keyboard-open;
         drawer-busy: root.drawer-busy;
         wifi-password <=> root.wifi-password;
-        animated: root.gpu-effects;
         keyboard-height: root.keyboard-height;
         close-wifi-password => { root.close-wifi-password(); }
         submit-wifi-password => { root.submit-wifi-password(); }
@@ -596,7 +577,6 @@ export component App inherits Window {
         width: parent.width;
         height: parent.height;
         close => { root.power-details-open = false; }
-        animated: root.gpu-effects;
         percent: root.battery-percent;
         battery: root.battery-details;
         history: root.battery-history;
@@ -613,7 +593,6 @@ export component App inherits Window {
         width: parent.width;
         height: parent.height;
         close => { root.power-menu-open = false; }
-        animated: root.gpu-effects;
         power-action(action) => { root.power-action(action); }
         loc(key) => { return root.loc(key); }
     }

@@ -1,5 +1,4 @@
 use crate::{config, App, DiagnosticRow, RendererInfo};
-use slint::wgpu_30::wgpu::Backend;
 use slint::winit_030::{
     winit::{
         event::{ElementState, WindowEvent},
@@ -33,32 +32,13 @@ pub(crate) fn install(app: &App, settings_path: PathBuf) {
     let mut sampler = process::Sampler::default();
     app.on_sample_dev_usage(move |reset| sampler.sample(reset));
     // Record the renderer during setup so diagnostics are ready if Dev is enabled later.
-    // Skia's software surface accepts the notifier and has no graphics API to report.
-    app.set_renderer_info(renderer("Skia (software)"));
+    app.set_renderer_info(renderer("Slint software"));
 
     let weak = app.as_weak();
     let mut read_opengl = false;
     let result = app
         .window()
         .set_rendering_notifier(move |state, api| match (state, api) {
-            (RenderingState::RenderingSetup, GraphicsAPI::WGPU30 { device, .. }) => {
-                if let Some(app) = weak.upgrade() {
-                    let adapter = device.adapter_info();
-                    app.set_renderer_info(RendererInfo {
-                        name: format!("Skia · {:?} (wgpu)", adapter.backend).into(),
-                        adapter: adapter.name.into(),
-                        driver: [adapter.driver, adapter.driver_info]
-                            .into_iter()
-                            .filter(|part| !part.is_empty())
-                            .collect::<Vec<_>>()
-                            .join(" · ")
-                            .into(),
-                    });
-                    if adapter.backend == Backend::Vulkan {
-                        app.invoke_enable_gpu_effects();
-                    }
-                }
-            }
             (RenderingState::RenderingSetup, GraphicsAPI::NativeOpenGL { .. }) => {
                 read_opengl = true;
             }
@@ -74,15 +54,14 @@ pub(crate) fn install(app: &App, settings_path: PathBuf) {
             _ => {}
         });
     match result {
-        // With this build's renderer features the Slint software renderer is the
-        // renderer that rejects a notifier. Skia accepts it for all surfaces.
+        // The Slint software renderer does not support rendering notifications.
         Err(SetRenderingNotifierError::Unsupported) => {
             app.set_renderer_info(renderer("Slint software"));
         }
         Ok(()) => {}
         Err(error) => {
             app.set_renderer_info(RendererInfo::default());
-            eprintln!("Rendering notifier unavailable, animations disabled: {error}");
+            eprintln!("Rendering notifier unavailable: {error}");
         }
     }
 }
@@ -150,7 +129,7 @@ fn renderer(name: &str) -> RendererInfo {
 }
 
 fn opengl_info(get_proc_address: &dyn Fn(&CStr) -> *const c_void) -> RendererInfo {
-    let mut info = renderer("Skia · OpenGL");
+    let mut info = renderer("FemtoVG · OpenGL");
     let address = get_proc_address(c"glGetString");
     if !address.is_null() {
         // Slint's notifier supplies the OpenGL loader with its context current.

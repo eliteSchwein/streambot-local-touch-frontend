@@ -31,7 +31,7 @@ impl Platform for TestDisplay {
 }
 
 #[test]
-fn startup_animation_reveals_navigation_when_the_connection_overlay_closes() {
+fn startup_progress_tracks_backend_and_navigation_reveals() {
     let window = MinimalSoftwareWindow::new(Default::default());
     let elapsed_offset = Rc::new(Cell::new(Duration::ZERO));
     slint::platform::set_platform(Box::new(TestDisplay {
@@ -68,7 +68,6 @@ fn startup_animation_reveals_navigation_when_the_connection_overlay_closes() {
         (buffer[440 * 800 + 221], progress_width)
     };
 
-    app.invoke_enable_gpu_effects();
     assert_eq!(render(0), (active_pill, 0));
     backend::apply_startup_status(&app, "Loading cache", false);
     let (boot_nav, early_width) = render(0);
@@ -98,7 +97,8 @@ fn startup_animation_reveals_navigation_when_the_connection_overlay_closes() {
     app.set_connection("Connected".into());
     let first_frame = render(0).0;
     assert_ne!(first_frame, active_pill, "the reveal starts on connection");
-    assert_eq!(render(1200).0, active_pill);
+    assert_ne!(render(300).0, first_frame, "navigation reveals over time");
+    assert_eq!(render(900).0, active_pill);
 
     app.set_connection("Disconnected — retrying".into());
     assert_eq!(
@@ -107,7 +107,7 @@ fn startup_animation_reveals_navigation_when_the_connection_overlay_closes() {
         "navigation stays available offline and the boot indicator is gone"
     );
     app.set_connection("Connected".into());
-    assert_eq!(render(0).0, first_frame, "the reveal restarts on reconnect");
+    assert_ne!(render(0).0, active_pill, "the reveal restarts on reconnect");
     assert_eq!(render(1200).0, active_pill);
 
     app.set_connection("Backend not ready".into());
@@ -116,22 +116,121 @@ fn startup_animation_reveals_navigation_when_the_connection_overlay_closes() {
 }
 
 #[test]
-fn page_buttons_stay_centered_with_battery_and_edit_controls() {
+fn page_and_dialog_animations_are_timed() {
     let window = MinimalSoftwareWindow::new(Default::default());
+    let elapsed_offset = Rc::new(Cell::new(Duration::ZERO));
     slint::platform::set_platform(Box::new(TestDisplay {
         window: window.clone(),
         started: Instant::now(),
-        elapsed_offset: Rc::new(Cell::new(Duration::ZERO)),
+        elapsed_offset: elapsed_offset.clone(),
+    }))
+    .unwrap();
+    let app = App::new().unwrap();
+    app.show().unwrap();
+    window.set_size(PhysicalSize::new(800, 480));
+    app.set_connection("Connected".into());
+    app.set_battery_percent(68);
+
+    let mut buffer = vec![Rgb8Pixel::default(); 800 * 480];
+    let mut render = |advance_ms| {
+        elapsed_offset.set(elapsed_offset.get() + Duration::from_millis(advance_ms));
+        slint::platform::update_timers_and_animations();
+        window.draw_if_needed(|r| {
+            r.render(&mut buffer, 800);
+        });
+        buffer.clone()
+    };
+
+    let active_pill = Rgb8Pixel {
+        r: 0xa8,
+        g: 0xc7,
+        b: 0xfa,
+    };
+    let first_connected_frame = render(0);
+    assert_ne!(
+        first_connected_frame[440 * 800 + 221],
+        active_pill,
+        "a connection before the first frame still starts the reveal"
+    );
+    let home = render(1200);
+    for event in [
+        WindowEvent::PointerPressed {
+            position: LogicalPosition::new(318., 454.),
+            button: PointerEventButton::Left,
+        },
+        WindowEvent::PointerReleased {
+            position: LogicalPosition::new(318., 454.),
+            button: PointerEventButton::Left,
+        },
+    ] {
+        app.window().dispatch_event(event);
+    }
+    assert_eq!(app.get_page(), 1, "the audio page was selected");
+    let slide_start = render(0);
+    let slide_middle = render(160);
+    let audio = render(400);
+    assert_ne!(slide_middle, slide_start, "the page slide advances");
+    assert_ne!(
+        slide_middle, audio,
+        "the page slide reaches its final frame"
+    );
+
+    for event in [
+        WindowEvent::PointerPressed {
+            position: LogicalPosition::new(50., 454.),
+            button: PointerEventButton::Left,
+        },
+        WindowEvent::PointerReleased {
+            position: LogicalPosition::new(50., 454.),
+            button: PointerEventButton::Left,
+        },
+    ] {
+        app.window().dispatch_event(event);
+    }
+    assert!(
+        app.get_power_details_open(),
+        "the battery dialog was opened"
+    );
+    let dialog_start = render(0);
+    let dialog_middle = render(120);
+    let dialog = render(200);
+    assert_ne!(dialog_middle, dialog_start, "the dialog entrance advances");
+    assert_ne!(
+        dialog_middle, dialog,
+        "the dialog entrance reaches its final frame"
+    );
+    assert_ne!(dialog, audio, "the dialog scrim is rendered");
+    assert_ne!(home, audio, "navigation changed the visible page");
+}
+
+#[test]
+fn page_buttons_stay_centered_with_battery_and_edit_controls() {
+    let window = MinimalSoftwareWindow::new(Default::default());
+    let elapsed_offset = Rc::new(Cell::new(Duration::ZERO));
+    slint::platform::set_platform(Box::new(TestDisplay {
+        window: window.clone(),
+        started: Instant::now(),
+        elapsed_offset: elapsed_offset.clone(),
     }))
     .unwrap();
     let app = App::new().unwrap();
     app.show().unwrap();
     window.set_size(PhysicalSize::new(700, 450));
+    let mut buffer = vec![Rgb8Pixel::default(); 700 * 450];
+    window.draw_if_needed(|r| {
+        r.render(&mut buffer, 700);
+    });
     app.set_connection("Connected".into());
+    for _ in 0..12 {
+        elapsed_offset.set(elapsed_offset.get() + Duration::from_millis(100));
+        slint::platform::update_timers_and_animations();
+        window.draw_if_needed(|r| {
+            r.render(&mut buffer, 700);
+        });
+    }
     app.set_battery_percent(68);
     app.set_dev_page_enabled(true);
 
-    let mut buffer = vec![Rgb8Pixel::default(); 700 * 450];
     let primary = Rgb8Pixel {
         r: 0xa8,
         g: 0xc7,
@@ -178,16 +277,28 @@ fn page_buttons_stay_centered_with_battery_and_edit_controls() {
 #[test]
 fn dashboard_playback_controls_share_a_center_line() {
     let window = MinimalSoftwareWindow::new(Default::default());
+    let elapsed_offset = Rc::new(Cell::new(Duration::ZERO));
     slint::platform::set_platform(Box::new(TestDisplay {
         window: window.clone(),
         started: Instant::now(),
-        elapsed_offset: Rc::new(Cell::new(Duration::ZERO)),
+        elapsed_offset: elapsed_offset.clone(),
     }))
     .unwrap();
     let app = App::new().unwrap();
     app.show().unwrap();
     window.set_size(PhysicalSize::new(800, 480));
+    let mut buffer = vec![Rgb8Pixel::default(); 800 * 480];
+    window.draw_if_needed(|r| {
+        r.render(&mut buffer, 800);
+    });
     app.set_connection("Connected".into());
+    for _ in 0..12 {
+        elapsed_offset.set(elapsed_offset.get() + Duration::from_millis(100));
+        slint::platform::update_timers_and_animations();
+        window.draw_if_needed(|r| {
+            r.render(&mut buffer, 800);
+        });
+    }
     app.set_cava_bars(ModelRc::default());
     app.set_music_shuffle(true);
     app.set_music_loop(true);
@@ -204,7 +315,6 @@ fn dashboard_playback_controls_share_a_center_line() {
         g: 0x2e,
         b: 0x6f,
     };
-    let mut buffer = vec![Rgb8Pixel::default(); 800 * 480];
     for lower_slot in ["", "interactions"] {
         app.set_right_slot_1(lower_slot.into());
         for (playing, expected_action) in [(false, "play"), (true, "pause")] {
@@ -355,9 +465,20 @@ fn kiosk_pages_render_and_actions_use_the_displayed_device() {
     let app = App::new().unwrap();
     app.show().unwrap();
     window.set_size(PhysicalSize::new(800, 480));
+    let mut buffer = vec![Rgb8Pixel::default(); 800 * 480];
+    window.draw_if_needed(|r| {
+        r.render(&mut buffer, 800);
+    });
     let (tx, mut rx) = mpsc::unbounded_channel();
     ui_handlers::install(&app, tx);
     app.set_connection("Connected".into());
+    for _ in 0..12 {
+        elapsed_offset.set(elapsed_offset.get() + Duration::from_millis(100));
+        slint::platform::update_timers_and_animations();
+        window.draw_if_needed(|r| {
+            r.render(&mut buffer, 800);
+        });
+    }
     let mut store = Store::default();
     for (method, params) in [
         (
@@ -467,7 +588,6 @@ fn kiosk_pages_render_and_actions_use_the_displayed_device() {
         enabled: true,
         progress: 0.55,
     }])));
-    let mut buffer = vec![Rgb8Pixel::default(); 800 * 480];
     let primary = Rgb8Pixel {
         r: 0xa8,
         g: 0xc7,
@@ -622,12 +742,22 @@ fn kiosk_pages_render_and_actions_use_the_displayed_device() {
     window.draw_if_needed(|r| {
         r.render(&mut buffer, 800);
     });
+    elapsed_offset.set(elapsed_offset.get() + Duration::from_millis(160));
+    slint::platform::update_timers_and_animations();
+    window.draw_if_needed(|r| {
+        r.render(&mut buffer, 800);
+    });
     assert_ne!(&buffer[..800 * 428], offline.as_slice());
+    elapsed_offset.set(elapsed_offset.get() + Duration::from_millis(300));
+    slint::platform::update_timers_and_animations();
+    window.draw_if_needed(|r| {
+        r.render(&mut buffer, 800);
+    });
     assert_eq!(buffer[440 * 800 + 590], primary, "Dev nav pill is active");
     #[cfg(target_os = "linux")]
     {
         let before_sample = buffer[..800 * 428].to_vec();
-        elapsed_offset.set(Duration::from_millis(1100));
+        elapsed_offset.set(elapsed_offset.get() + Duration::from_millis(1100));
         slint::platform::update_timers_and_animations();
         window.draw_if_needed(|r| {
             r.render(&mut buffer, 800);
@@ -677,6 +807,13 @@ fn kiosk_pages_render_and_actions_use_the_displayed_device() {
     }
 
     app.set_connection("Connected".into());
+    for _ in 0..12 {
+        elapsed_offset.set(elapsed_offset.get() + Duration::from_millis(100));
+        slint::platform::update_timers_and_animations();
+        window.draw_if_needed(|r| {
+            r.render(&mut buffer, 800);
+        });
+    }
 
     let saved = Rc::new(std::cell::Cell::new(false));
     {
