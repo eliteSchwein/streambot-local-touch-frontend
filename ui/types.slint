@@ -45,6 +45,8 @@ export struct AudioLink { id: string, label: string, linked: bool, present: bool
 export struct AudioEntry {
     id: string, label: string, subtitle: string, physical: bool, volume: float, minimum: float, maximum: float,
     step: float, muted: bool, restore: float, routable: bool, per-link: bool, links: [AudioLink],
+    // Icon kind picked from the device name, see `audio::channel_icon`.
+    icon: string,
 }
 
 export struct InteractionEntry {

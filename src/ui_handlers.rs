@@ -54,6 +54,8 @@ pub(crate) fn install(ui: &App, command_tx: mpsc::UnboundedSender<(String, Value
     });
     install_update_queue(ui, command_tx.clone());
     ui.on_matches(|label, query| matches(&label, &query));
+    // Virtual devices come first in the audio list; the audio page splits it at this count.
+    ui.on_audio_virtual_count(|rows| rows.iter().filter(|row| !row.physical).count() as i32);
     // Search filtering happens here so hidden rows leave no gaps in the grid.
     ui.on_filter_names(|names, query| {
         let shown: Vec<_> = names.iter().filter(|name| matches(name, &query)).collect();

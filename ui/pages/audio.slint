@@ -1,41 +1,108 @@
 import { Theme } from "../theme.slint";
 import { AudioEntry } from "../types.slint";
-import { DrawerEmpty, Scroller } from "../components/common.slint";
-import { KioskAudioRow } from "../components/audio.slint";
+import { DrawerEmpty, GlassCard, Scroller } from "../components/common.slint";
+import { AudioChannelStrip, KioskAudioRow } from "../components/audio.slint";
 
-export component AudioPage inherits VerticalLayout {
+component AudioCardHeader inherits HorizontalLayout {
+    in property <string> title;
+    in property <int> count;
+    spacing: 8px;
+    Text { text: root.title; color: Theme.text; font-size: 15px; font-weight: 600; overflow: elide; horizontal-stretch: 1; }
+    if root.count > 0 : Text { text: root.count; color: Theme.muted; font-size: 13px; vertical-alignment: center; }
+}
+
+// Two cards like the home page: virtual devices as a mixer on the left, physical outputs on the right.
+// The backend lists virtual devices first, so the first `virtual-count` entries are virtual.
+export component AudioPage inherits HorizontalLayout {
     in property <string> connection;
     in property <[AudioEntry]> audio-interfaces;
+    in property <int> virtual-count;
     callback open-routing(string);
     callback change-volume(AudioEntry, float, bool);
     pure callback loc(string) -> string;
 
+    property <int> physical-count: root.audio-interfaces.length - root.virtual-count;
+    property <bool> ready: root.connection == "Connected";
+
     padding: 10px;
-    if root.audio-interfaces.length == 0 : DrawerEmpty {
-        text: root.loc("audio_no_outputs");
-    }
-    if root.audio-interfaces.length > 0 : Scroller {
+    spacing: 8px;
+    GlassCard {
+        tint-opacity: 0.88;
+        width: (root.width - 28px) / 2;
         VerticalLayout {
-            spacing: 8px;
-            alignment: start;
-            for item[index] in root.audio-interfaces : VerticalLayout {
-                spacing: 8px;
-                if index > 0 && item.physical && !root.audio-interfaces[index - 1].physical : Rectangle {
-                    height: 1px;
-                    background: Theme.raised;
+            padding: 12px;
+            spacing: 10px;
+            AudioCardHeader { title: root.loc("audio_virtual_outputs"); count: root.virtual-count; }
+            if root.virtual-count == 0 : DrawerEmpty { text: root.loc("audio_no_virtual_outputs"); }
+            if root.virtual-count > 0 : strip-scroller := Scroller {
+                VerticalLayout {
+                    alignment: start;
+                    strip-grid := Rectangle {
+                        property <length> gap: 8px;
+                        property <int> columns: max(1, min(root.virtual-count, floor((self.width + self.gap) / (80px + self.gap))));
+                        property <int> rows: ceil(root.virtual-count / self.columns);
+                        property <length> strip-width: min(132px, (self.width - (self.columns - 1) * self.gap) / self.columns);
+                        property <length> strip-height: max(250px, (strip-scroller.height - (self.rows - 1) * self.gap) / self.rows);
+                        property <length> offset: (self.width - self.columns * self.strip-width - (self.columns - 1) * self.gap) / 2;
+                        height: self.rows * (self.strip-height + self.gap) - self.gap;
+                        for item[i] in root.audio-interfaces : Rectangle {
+                            x: strip-grid.offset + mod(i, strip-grid.columns) * (strip-grid.strip-width + strip-grid.gap);
+                            y: floor(i / strip-grid.columns) * (strip-grid.strip-height + strip-grid.gap);
+                            width: item.physical ? 0px : strip-grid.strip-width;
+                            height: item.physical ? 0px : strip-grid.strip-height;
+                            if !item.physical : AudioChannelStrip {
+                                width: parent.width;
+                                height: parent.height;
+                                item: item;
+                                ready: root.ready;
+                                route-label: root.loc("audio_link_outputs");
+                                mute-label: item.muted ? root.loc("audio_unmute") : root.loc("audio_mute");
+                                link-volume-label: root.loc("audio_per_link_hint");
+                                levels-label: root.loc("audio_per_link_short");
+                                volume(value) => { root.change-volume(item, value, false); }
+                                mute(value) => { root.change-volume(item, value, true); }
+                                routing => { root.open-routing(item.id); }
+                            }
+                        }
+                    }
                 }
-                KioskAudioRow {
-                    item: item;
-                    ready: root.connection == "Connected";
-                    quieter: root.loc("audio_volume_down");
-                    louder: root.loc("audio_volume_up");
-                    route-label: root.loc("audio_link_outputs");
-                    mute-label: item.muted ? root.loc("audio_unmute") : root.loc("audio_mute");
-                    link-volume-label: root.loc("audio_per_link_hint");
-                    levels-label: root.loc("audio_per_link_short");
-                    volume(value) => { root.change-volume(item, value, false); }
-                    mute(value) => { root.change-volume(item, value, true); }
-                    routing => { root.open-routing(item.id); }
+            }
+        }
+    }
+    GlassCard {
+        tint-opacity: 0.88;
+        VerticalLayout {
+            padding: 12px;
+            spacing: 10px;
+            AudioCardHeader { title: root.loc("audio_physical_outputs"); count: root.physical-count; }
+            if root.physical-count == 0 : DrawerEmpty { text: root.loc("audio_no_physical_outputs"); }
+            if root.physical-count > 0 : Scroller {
+                VerticalLayout {
+                    alignment: start;
+                    output-list := Rectangle {
+                        property <length> row-height: 104px;
+                        property <length> gap: 8px;
+                        height: root.physical-count * (self.row-height + self.gap) - self.gap;
+                        for item[i] in root.audio-interfaces : Rectangle {
+                            y: (i - root.virtual-count) * (output-list.row-height + output-list.gap);
+                            height: item.physical ? output-list.row-height : 0px;
+                            if item.physical : KioskAudioRow {
+                                width: parent.width;
+                                height: parent.height;
+                                item: item;
+                                ready: root.ready;
+                                quieter: root.loc("audio_volume_down");
+                                louder: root.loc("audio_volume_up");
+                                route-label: root.loc("audio_link_outputs");
+                                mute-label: item.muted ? root.loc("audio_unmute") : root.loc("audio_mute");
+                                link-volume-label: root.loc("audio_per_link_hint");
+                                levels-label: root.loc("audio_per_link_short");
+                                volume(value) => { root.change-volume(item, value, false); }
+                                mute(value) => { root.change-volume(item, value, true); }
+                                routing => { root.open-routing(item.id); }
+                            }
+                        }
+                    }
                 }
             }
         }

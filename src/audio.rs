@@ -148,10 +148,41 @@ pub(crate) fn rows(interfaces: &Value, outputs: &Value) -> ModelRc<AudioEntry> {
                 number("steps_range", 0.01).max(0.001)
             },
             per_link: routable && device["per_link_control"] == true,
+            icon: channel_icon(&id, device["description"].as_str().unwrap_or(""), physical).into(),
             links: ModelRc::new(VecModel::from(links)),
         });
     }
     ModelRc::new(VecModel::from(rows))
+}
+
+/// Picks an icon kind for a device from its name; the UI maps kinds to images.
+pub(crate) fn channel_icon(id: &str, description: &str, physical: bool) -> &'static str {
+    let name = format!("{id} {description}").to_lowercase();
+    let has = |words: &[&str]| words.iter().any(|word| name.contains(word));
+    if physical {
+        return if has(&["headphone", "headset", "earbud", "airpods"]) {
+            "headphones"
+        } else {
+            "speaker"
+        };
+    }
+    if has(&["music", "song", "spotify", "playlist"]) {
+        "music"
+    } else if has(&["alert", "notif", "bell", "event", "sound"]) {
+        "alert"
+    } else if has(&["tts", "voice", "speech", "speak"]) {
+        "voice"
+    } else if has(&["mic"]) {
+        "microphone"
+    } else if has(&["game"]) {
+        "game"
+    } else if has(&["chat", "discord"]) {
+        "chat"
+    } else if has(&["video", "media", "clip", "youtube"]) {
+        "video"
+    } else {
+        "speaker"
+    }
 }
 
 pub(crate) fn physical_volume(ui: slint::Weak<App>, id: String, volume: Option<f32>) {
@@ -208,5 +239,20 @@ pub(crate) fn update_rows(app: &App, next: ModelRc<AudioEntry>) {
         if before != after {
             model.set_row_data(index, after);
         }
+    }
+}
+
+#[cfg(test)]
+mod icon_tests {
+    use super::channel_icon;
+
+    #[test]
+    fn channel_icons_follow_device_names() {
+        assert_eq!(channel_icon("music", "", false), "music");
+        assert_eq!(channel_icon("Alerts", "", false), "alert");
+        assert_eq!(channel_icon("tts", "", false), "voice");
+        assert_eq!(channel_icon("misc", "", false), "speaker");
+        assert_eq!(channel_icon("usb", "USB Headset", true), "headphones");
+        assert_eq!(channel_icon("hdmi", "HDMI Output", true), "speaker");
     }
 }

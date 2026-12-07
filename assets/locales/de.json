@@ -112,6 +112,7 @@
   "audio_link_outputs": "Ausgänge verknüpfen",
   "audio_link_outputs_for": "Ausgänge für %1",
   "audio_no_physical_outputs": "Keine physischen Ausgänge",
+  "audio_no_virtual_outputs": "Keine virtuellen Geräte",
   "audio_running": "Aktiv",
   "audio_idle": "Inaktiv",
   "audio_suspended": "Pausiert",

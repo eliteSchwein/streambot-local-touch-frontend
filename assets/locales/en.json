@@ -112,6 +112,7 @@
   "audio_link_outputs": "Link outputs",
   "audio_link_outputs_for": "Outputs for %1",
   "audio_no_physical_outputs": "No physical outputs",
+  "audio_no_virtual_outputs": "No virtual devices",
   "audio_running": "Running",
   "audio_idle": "Idle",
   "audio_suspended": "Suspended",

@@ -910,31 +910,36 @@ fn kiosk_pages_render_and_actions_use_the_displayed_device() {
     window.draw_if_needed(|r| {
         r.render(&mut buffer, 800);
     });
-    press(600., 31.);
-    release(600., 31.);
+    // Virtual devices are vertical strips in the left card: the top of the fader is loud.
+    press(196., 165.);
+    release(196., 165.);
     let slider_rpc = std::iter::from_fn(|| rx.try_recv().ok())
         .find(|(method, _)| method == "set_volume")
         .unwrap();
     assert_eq!(slider_rpc.1["interface"], "music");
     assert!(slider_rpc.1["volume"].as_f64().unwrap() > 0.60);
-    press(154., 35.);
-    release(154., 35.);
+    // The strip's bottom button opens routing.
+    press(196., 377.);
+    release(196., 377.);
     assert_eq!(app.get_routing(), "music");
     app.set_routing("".into());
 
-    // Holding a fader and dragging sideways adjusts volume instead of swiping pages.
-    press(500., 31.);
-    elapsed_offset.set(elapsed_offset.get() + Duration::from_millis(150));
-    slint::platform::update_timers_and_animations();
-    move_pointer(560., 31.);
-    move_pointer(700., 31.);
-    release(700., 31.);
-    assert_eq!(app.get_page(), 1, "fader drag must not change the page");
-    // A horizontal swipe elsewhere moves to the next page.
-    press(500., 200.);
-    move_pointer(450., 200.);
-    move_pointer(250., 200.);
-    release(250., 200.);
+    // Swiping across the middle of the page does not change pages.
+    press(196., 200.);
+    move_pointer(260., 200.);
+    move_pointer(380., 200.);
+    release(380., 200.);
+    press(700., 330.);
+    move_pointer(650., 330.);
+    move_pointer(450., 330.);
+    release(450., 330.);
+    assert_eq!(app.get_page(), 1, "only edge swipes change the page");
+    // Swiping in from the right edge opens the next page.
+    press(792., 330.);
+    for x in [788., 783., 776., 740., 640., 550.] {
+        move_pointer(x, 330.);
+    }
+    release(550., 330.);
     assert_eq!(app.get_page(), 2, "swiping left opens the next page");
     elapsed_offset.set(elapsed_offset.get() + Duration::from_millis(400));
     slint::platform::update_timers_and_animations();
