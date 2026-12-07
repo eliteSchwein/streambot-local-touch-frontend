@@ -1,4 +1,5 @@
 import { Theme } from "theme.slint";
+import { SwipeGuard } from "gestures.slint";
 import { ActionRow, AudioEntry, AutoMacroEntry, BatteryDetails, BluetoothRow, ChannelPointRow, DashboardMacroEntry, DashboardMacroSelection, DiagnosticRow, EthernetRow, InteractionEntry, PickerEntry, ProcessUsage, RendererInfo, SavedWifiRow, SystemStats, SystemStorage, UpdateEntry, WifiRow } from "types.slint";
 import { DashboardPage, DashboardFeedback } from "pages/dashboard.slint";
 import { AudioPage } from "pages/audio.slint";
@@ -211,29 +212,76 @@ export component App inherits Window {
     }
     motion-timer := Timer {
         interval: 100ms;
-        running: root.intro-running || root.page-running;
+        running: root.intro-running || root.page-running || root.settle-running;
         triggered => {
             if root.intro-running && animation-tick() - root.intro-start > 1150ms { root.intro-running = false; }
             if root.page-running && animation-tick() - root.page-start > 380ms { root.page-running = false; }
+            if root.settle-running && animation-tick() - root.settle-start > 260ms { root.settle-running = false; }
         }
     }
     property <int> previous-page: 0;
-    function go-to(target: int) {
-        if target == root.page || (target == 5 && !root.dev-page-enabled) { return; }
+    property <int> last-page: root.dev-page-enabled ? 5 : 4;
+    // Fraction of the width the incoming page still has to travel (below 1 after a swipe).
+    property <float> page-from: 1;
+    function go-to(target: int) { root.slide-to(target, 1); }
+    function slide-to(target: int, from: float) {
+        if target == root.page || target < 0 || target > root.last-page { return; }
+        root.settle-running = false;
+        root.page-from = from;
         root.previous-page = root.page;
         root.page-start = animation-tick();
         root.page-running = true;
         root.page = target;
     }
+    function open-page(target: int, from: float) {
+        root.slide-to(target, from);
+        if target == 3 && root.connection == "Connected" { root.update-refresh(); }
+    }
+
+    // Horizontal page swiping: the page follows the finger, then commits or springs back.
+    property <bool> settle-running: false;
+    property <duration> settle-start;
+    property <length> settle-from;
+    property <bool> swipe-active: swipe.swiping;
+    property <duration> swipe-start;
+    changed swipe-active => { if root.swipe-active { root.swipe-start = animation-tick(); } }
+    pure function swipe-offset() -> length {
+        return clamp(swipe.current-position.x - swipe.pressed-position.x,
+            root.page < root.last-page ? -content-area.width : 0px,
+            root.page > 0 ? content-area.width : 0px);
+    }
+    property <length> drag-dx: swipe.swiping ? root.swipe-offset()
+        : root.settle-running
+            ? root.settle-from * (1 - root.ease-out(clamp((animation-tick() - root.settle-start) / 240ms, 0, 1)))
+            : 0px;
+    property <int> drag-neighbor: root.drag-dx < 0px ? root.page + 1 : root.drag-dx > 0px ? root.page - 1 : -1;
+    function finish-swipe() {
+        let dx = root.swipe-offset();
+        let flick = abs(dx) > 40px && animation-tick() - root.swipe-start < 250ms;
+        if abs(dx) > min(140px, content-area.width * 0.2) || flick {
+            let target = dx < 0px ? root.page + 1 : root.page - 1;
+            root.open-page(target, 1 - abs(dx) / max(1px, content-area.width));
+        } else if dx != 0px {
+            root.settle-from = dx;
+            root.settle-start = animation-tick();
+            root.settle-running = true;
+        }
+    }
     pure function page-shown(index: int) -> bool {
-        return root.page == index || (root.page-running && root.previous-page == index);
+        return root.page == index || (root.page-running && root.previous-page == index)
+            || (root.drag-dx != 0px && root.drag-neighbor == index);
     }
     pure function page-x(index: int) -> length {
+        if root.drag-dx != 0px {
+            if index == root.page { return root.drag-dx; }
+            return root.drag-dx + (root.drag-dx < 0px ? content-area.width : -content-area.width);
+        }
         if !root.page-running || root.previous-page == root.page { return 0px; }
         let direction = root.page > root.previous-page ? 1 : -1;
+        let remaining = root.page-from * (1 - root.page-reveal);
         return index == root.page
-            ? (1 - root.page-reveal) * content-area.width * direction
-            : -root.page-reveal * content-area.width * direction;
+            ? remaining * content-area.width * direction
+            : (remaining - 1) * content-area.width * direction;
     }
     changed page => {
         root.touch-keyboard-open = false;
@@ -326,130 +374,144 @@ export component App inherits Window {
             vertical-stretch: 1;
             background: transparent;
             clip: true;
-            if root.page-shown(0) : DashboardPage {
-                x: root.page-x(0);
+            swipe := SwipeGestureHandler {
                 width: parent.width;
                 height: parent.height;
-                connection: root.connection;
-                dashboard-editing: root.dashboard-editing;
-                view-left-0: root.view-left-0;
-                view-left-1: root.view-left-1;
-                view-right-0: root.view-right-0;
-                view-right-1: root.view-right-1;
-                macro-selections: root.dashboard-macro-selections;
-                macro-limit(stacked) => { return root.dashboard-macro-limit(stacked); }
-                manual-rows(source, selection, limit) => { return root.dashboard-manual-rows(source, selection, limit); }
-                automatic-rows(source, selection, limit) => { return root.dashboard-automatic-rows(source, selection, limit); }
-                dashboard-macro-list: root.dashboard-macro-list;
-                dashboard-interactions: root.dashboard-interactions;
-                dashboard-auto-macros: root.dashboard-auto-macros;
-                music-title: root.music-title;
-                music-artist: root.music-artist;
-                music-playing: root.music-playing;
-                music-shuffle: root.music-shuffle;
-                music-loop: root.music-loop;
-                music-song-requests: root.music-song-requests;
-                music-progress: root.music-progress;
-                music-position: root.music-position;
-                music-duration: root.music-duration;
-                cava-bars: root.cava-bars;
-                fill-text(text, marker, value) => { return root.fill-text(text, marker, value); }
-                dashboard-open-picker(kind) => { root.dashboard-open-picker(kind); }
-                remove-interaction(uuid) => { root.remove-interaction(uuid); }
-                trigger-macro(name) => { root.trigger-macro(name); }
-                toggle-auto-macro(name, enabled) => { root.toggle-auto-macro(name, enabled); }
-                music-action(action) => { root.music-action(action); }
-                loc(key) => { return root.loc(key); }
-                stage(from, to) => { return root.stage(from, to); }
-            }
-            if root.page == 0 && root.dashboard-editing && root.feedback != "" : DashboardFeedback {
-                x: (parent.width - self.width) / 2;
-                available-width: parent.width;
-                feedback: root.feedback;
-            }
-            if root.page-shown(1) : AudioPage {
-                x: root.page-x(1);
-                width: parent.width;
-                height: parent.height;
-                connection: root.connection;
-                audio-interfaces: root.audio-interfaces;
-                open-routing(id) => { root.routing = id; }
-                change-volume(item, value, mute) => { root.change-volume(item, value, mute); }
-                loc(key) => { return root.loc(key); }
-            }
-            if root.page-shown(2) : ControlsPage {
-                x: root.page-x(2);
-                width: parent.width;
-                height: parent.height;
-                connection: root.connection;
-                shown-macros: root.shown-macros;
-                shown-auto-macros: root.shown-auto-macros;
-                shown-channel-points: root.shown-channel-points;
-                search <=> root.search;
-                macro-tab <=> root.macro-tab;
-                touch-keyboard-open <=> root.touch-keyboard-open;
-                keyboard-height: root.keyboard-height;
-                trigger-macro(name) => { root.trigger-macro(name); }
-                toggle-auto-macro(name, enabled) => { root.toggle-auto-macro(name, enabled); }
-                toggle-channel-point(id) => { root.toggle-channel-point(id); }
-                loc(key) => { return root.loc(key); }
-                hide-keyboard => { root.hide-keyboard(); }
-            }
-            if root.page-shown(3) : SystemPage {
-                x: root.page-x(3);
-                width: parent.width;
-                height: parent.height;
-                system-stats: root.system-stats;
-                system-storage: root.system-storage;
-                updates-available: root.updates-available;
-                updates-checking: root.updates-checking;
-                updates-running: root.updates-running;
-                backend-update-running: root.backend-update-running;
-                language: root.language;
-                updating-manager: root.updating-manager;
-                updates: root.updates;
-                fill-text(text, marker, value) => { return root.fill-text(text, marker, value); }
-                choose-language(code) => { root.choose-language(code); }
-                update-refresh => { root.update-refresh(); }
-                run-update(manager) => { root.run-update(manager); }
-                update-all => { root.update-all(); }
-                loc(key) => { return root.loc(key); }
-            }
-            if root.page-shown(4) : SpeedtestPage {
-                x: root.page-x(4);
-                width: parent.width;
-                height: parent.height;
-                connection: root.connection;
-                speedtest-stage: root.speedtest-stage;
-                speedtest-ping: root.speedtest-ping;
-                speedtest-download: root.speedtest-download;
-                speedtest-upload: root.speedtest-upload;
-                speedtest-error: root.speedtest-error;
-                speedtest-starting: root.speedtest-starting;
-                speedtest-running: root.speedtest-running;
-                speedtest-start => { root.speedtest-start(); }
-                loc(key) => { return root.loc(key); }
-            }
-            if root.connection-overlay-shown : ConnectionOverlay {
-                width: parent.width;
-                height: parent.height;
-                backend-stage: root.backend-stage;
-                progress: root.backend-progress;
-                backend-ready: root.backend-ready;
-                language: root.language;
-                startup-stage(language, stage) => { return root.startup-stage(language, stage); }
-                loc(key) => { return root.loc(key); }
-            }
-            if root.dev-page-enabled && root.page-shown(5) : DevPage {
-                x: root.page-x(5);
-                width: parent.width;
-                height: parent.height;
-                active: root.page == 5;
-                renderer-info: root.renderer-info;
-                device-diagnostics: root.device-diagnostics;
-                window-size: round(root.width / 1px) + " × " + round(root.height / 1px);
-                sample-usage(reset) => { return root.sample-dev-usage(reset); }
-                loc(key) => { return root.loc(key); }
+                enabled: !SwipeGuard.blocked && !root.connection-overlay-shown && !root.dashboard-editing
+                    && !root.page-running && !root.touch-keyboard-open;
+                handle-swipe-left: root.page < root.last-page;
+                handle-swipe-right: root.page > 0;
+                swiped => { root.finish-swipe(); }
+                cancelled => {
+                    root.settle-from = root.swipe-offset();
+                    root.settle-start = animation-tick();
+                    root.settle-running = root.settle-from != 0px;
+                }
+                if root.page-shown(0) : DashboardPage {
+                    x: root.page-x(0);
+                    width: parent.width;
+                    height: parent.height;
+                    connection: root.connection;
+                    dashboard-editing: root.dashboard-editing;
+                    view-left-0: root.view-left-0;
+                    view-left-1: root.view-left-1;
+                    view-right-0: root.view-right-0;
+                    view-right-1: root.view-right-1;
+                    macro-selections: root.dashboard-macro-selections;
+                    macro-limit(stacked) => { return root.dashboard-macro-limit(stacked); }
+                    manual-rows(source, selection, limit) => { return root.dashboard-manual-rows(source, selection, limit); }
+                    automatic-rows(source, selection, limit) => { return root.dashboard-automatic-rows(source, selection, limit); }
+                    dashboard-macro-list: root.dashboard-macro-list;
+                    dashboard-interactions: root.dashboard-interactions;
+                    dashboard-auto-macros: root.dashboard-auto-macros;
+                    music-title: root.music-title;
+                    music-artist: root.music-artist;
+                    music-playing: root.music-playing;
+                    music-shuffle: root.music-shuffle;
+                    music-loop: root.music-loop;
+                    music-song-requests: root.music-song-requests;
+                    music-progress: root.music-progress;
+                    music-position: root.music-position;
+                    music-duration: root.music-duration;
+                    cava-bars: root.cava-bars;
+                    fill-text(text, marker, value) => { return root.fill-text(text, marker, value); }
+                    dashboard-open-picker(kind) => { root.dashboard-open-picker(kind); }
+                    remove-interaction(uuid) => { root.remove-interaction(uuid); }
+                    trigger-macro(name) => { root.trigger-macro(name); }
+                    toggle-auto-macro(name, enabled) => { root.toggle-auto-macro(name, enabled); }
+                    music-action(action) => { root.music-action(action); }
+                    loc(key) => { return root.loc(key); }
+                    stage(from, to) => { return root.stage(from, to); }
+                }
+                if root.page == 0 && root.dashboard-editing && root.feedback != "" : DashboardFeedback {
+                    x: (parent.width - self.width) / 2;
+                    available-width: parent.width;
+                    feedback: root.feedback;
+                }
+                if root.page-shown(1) : AudioPage {
+                    x: root.page-x(1);
+                    width: parent.width;
+                    height: parent.height;
+                    connection: root.connection;
+                    audio-interfaces: root.audio-interfaces;
+                    open-routing(id) => { root.routing = id; }
+                    change-volume(item, value, mute) => { root.change-volume(item, value, mute); }
+                    loc(key) => { return root.loc(key); }
+                }
+                if root.page-shown(2) : ControlsPage {
+                    x: root.page-x(2);
+                    width: parent.width;
+                    height: parent.height;
+                    connection: root.connection;
+                    shown-macros: root.shown-macros;
+                    shown-auto-macros: root.shown-auto-macros;
+                    shown-channel-points: root.shown-channel-points;
+                    search <=> root.search;
+                    macro-tab <=> root.macro-tab;
+                    touch-keyboard-open <=> root.touch-keyboard-open;
+                    keyboard-height: root.keyboard-height;
+                    trigger-macro(name) => { root.trigger-macro(name); }
+                    toggle-auto-macro(name, enabled) => { root.toggle-auto-macro(name, enabled); }
+                    toggle-channel-point(id) => { root.toggle-channel-point(id); }
+                    loc(key) => { return root.loc(key); }
+                    hide-keyboard => { root.hide-keyboard(); }
+                }
+                if root.page-shown(3) : SystemPage {
+                    x: root.page-x(3);
+                    width: parent.width;
+                    height: parent.height;
+                    system-stats: root.system-stats;
+                    system-storage: root.system-storage;
+                    updates-available: root.updates-available;
+                    updates-checking: root.updates-checking;
+                    updates-running: root.updates-running;
+                    backend-update-running: root.backend-update-running;
+                    language: root.language;
+                    updating-manager: root.updating-manager;
+                    updates: root.updates;
+                    fill-text(text, marker, value) => { return root.fill-text(text, marker, value); }
+                    choose-language(code) => { root.choose-language(code); }
+                    update-refresh => { root.update-refresh(); }
+                    run-update(manager) => { root.run-update(manager); }
+                    update-all => { root.update-all(); }
+                    loc(key) => { return root.loc(key); }
+                }
+                if root.page-shown(4) : SpeedtestPage {
+                    x: root.page-x(4);
+                    width: parent.width;
+                    height: parent.height;
+                    connection: root.connection;
+                    speedtest-stage: root.speedtest-stage;
+                    speedtest-ping: root.speedtest-ping;
+                    speedtest-download: root.speedtest-download;
+                    speedtest-upload: root.speedtest-upload;
+                    speedtest-error: root.speedtest-error;
+                    speedtest-starting: root.speedtest-starting;
+                    speedtest-running: root.speedtest-running;
+                    speedtest-start => { root.speedtest-start(); }
+                    loc(key) => { return root.loc(key); }
+                }
+                if root.connection-overlay-shown : ConnectionOverlay {
+                    width: parent.width;
+                    height: parent.height;
+                    backend-stage: root.backend-stage;
+                    progress: root.backend-progress;
+                    backend-ready: root.backend-ready;
+                    language: root.language;
+                    startup-stage(language, stage) => { return root.startup-stage(language, stage); }
+                    loc(key) => { return root.loc(key); }
+                }
+                if root.dev-page-enabled && root.page-shown(5) : DevPage {
+                    x: root.page-x(5);
+                    width: parent.width;
+                    height: parent.height;
+                    active: root.page == 5;
+                    renderer-info: root.renderer-info;
+                    device-diagnostics: root.device-diagnostics;
+                    window-size: round(root.width / 1px) + " × " + round(root.height / 1px);
+                    sample-usage(reset) => { return root.sample-dev-usage(reset); }
+                    loc(key) => { return root.loc(key); }
+                }
             }
         }
         BottomNavigation {
@@ -461,10 +523,7 @@ export component App inherits Window {
             battery-percent: root.battery-percent;
             battery-charging: root.battery-charging;
             power-profiles-available: root.power-profiles.length > 0;
-            navigate(target) => {
-                root.go-to(target);
-                if target == 3 && root.connection == "Connected" { root.update-refresh(); }
-            }
+            navigate(target) => { root.open-page(target, 1); }
             toggle-dashboard-editor => { root.toggle-dashboard-editor(); }
             open-wallpaper-picker => { root.dashboard-open-picker("wallpaper"); }
             reset-dashboard => { root.dashboard-editor-reset(); }

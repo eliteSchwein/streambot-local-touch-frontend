@@ -67,7 +67,13 @@ export component TouchKeyboard inherits Rectangle {
             TouchKey { width: 48px; label: root.touch-keyboard-symbols ? "[" : ","; clicked => { root.keyboard-input(self.label); } }
             TouchKey { horizontal-stretch: 1; label: root.touch-keyboard-symbols ? root.loc("keyboard_symbols") : root.loc(root.language == "de" ? "german" : "english"); clicked => { root.keyboard-input(" "); } }
             TouchKey { width: 48px; label: root.touch-keyboard-symbols ? "]" : "."; clicked => { root.keyboard-input(self.label); } }
-            TouchKey { width: 58px; accent: true; label: "⌄"; clicked => { root.hide-keyboard(); } }
+            TouchKey {
+                width: 72px;
+                accent: true;
+                label: root.loc("keyboard_hide");
+                icon: @image-url("../icons/mdi/keyboard-close.svg");
+                clicked => { root.hide-keyboard(); }
+            }
         }
     }
 }

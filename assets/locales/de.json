@@ -330,6 +330,7 @@
   "dashboard_wallpaper_loading": "Hintergrundbilder werden geladen …",
   "dashboard_wallpaper_palette_error": "Hintergrundfarben konnten nicht übernommen werden",
   "keyboard_symbols": "Symbole",
+  "keyboard_hide": "Tastatur ausblenden",
   "no_track_information": "Keine Titelinformationen",
   "queued_interactions_count": "%1 Interaktionen in der Warteschlange",
   "system_updates_checking": "Wird geprüft…",

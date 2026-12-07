@@ -2,6 +2,7 @@
 import { Theme } from "../theme.slint";
 import { AudioEntry } from "../types.slint";
 import { GlassCard } from "common.slint";
+import { SwipeGuard } from "../gestures.slint";
 
 export component AudioIconControl inherits Rectangle {
     in property <image> icon;
@@ -87,13 +88,16 @@ export component AudioFader inherits Rectangle {
         pointer-event(event) => {
             if event.button == PointerEventButton.left {
                 if event.kind == PointerEventKind.down {
+                    SwipeGuard.blocked = true;
                     fader-focus.focus();
                     root.update-position(self.mouse-x);
                 } else if event.kind == PointerEventKind.up {
+                    SwipeGuard.blocked = false;
                     root.update-position(self.mouse-x);
                     root.committed(root.value);
                 }
             }
+            if event.kind == PointerEventKind.cancel { SwipeGuard.blocked = false; }
         }
         moved => { if self.pressed { root.update-position(self.mouse-x); } }
     }

@@ -20,11 +20,12 @@ export component ControlsPage inherits VerticalLayout {
     padding: 10px;
     padding-bottom: root.touch-keyboard-open ? max(10px, root.keyboard-height - 42px) : 10px;
     spacing: 8px;
+    // Full-width, tall tabs: the old compact pills were hard to hit on the touchscreen.
     HorizontalLayout {
         spacing: 8px;
-        PillButton { min-width: 132px; label: root.loc("macros"); selected: root.macro-tab == 0; clicked => { root.macro-tab = 0; } }
-        PillButton { min-width: 132px; label: root.loc("auto_macros"); selected: root.macro-tab == 1; clicked => { root.macro-tab = 1; } }
-        PillButton { min-width: 160px; label: root.loc("channel_points"); selected: root.macro-tab == 2; clicked => { root.macro-tab = 2; } }
+        PillButton { height: 52px; border-radius: 26px; horizontal-stretch: 1; label: root.loc("macros"); selected: root.macro-tab == 0; clicked => { root.macro-tab = 0; } }
+        PillButton { height: 52px; border-radius: 26px; horizontal-stretch: 1; label: root.loc("auto_macros"); selected: root.macro-tab == 1; clicked => { root.macro-tab = 1; } }
+        PillButton { height: 52px; border-radius: 26px; horizontal-stretch: 1; label: root.loc("channel_points"); selected: root.macro-tab == 2; clicked => { root.macro-tab = 2; } }
     }
     KioskSearch {
         background: Theme.raised.with-alpha(0.94);

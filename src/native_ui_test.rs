@@ -920,13 +920,31 @@ fn kiosk_pages_render_and_actions_use_the_displayed_device() {
     press(154., 35.);
     release(154., 35.);
     assert_eq!(app.get_routing(), "music");
+    app.set_routing("".into());
+
+    // Holding a fader and dragging sideways adjusts volume instead of swiping pages.
+    press(500., 31.);
+    elapsed_offset.set(elapsed_offset.get() + Duration::from_millis(150));
+    slint::platform::update_timers_and_animations();
+    move_pointer(560., 31.);
+    move_pointer(700., 31.);
+    release(700., 31.);
+    assert_eq!(app.get_page(), 1, "fader drag must not change the page");
+    // A horizontal swipe elsewhere moves to the next page.
+    press(500., 200.);
+    move_pointer(450., 200.);
+    move_pointer(250., 200.);
+    release(250., 200.);
+    assert_eq!(app.get_page(), 2, "swiping left opens the next page");
+    elapsed_offset.set(elapsed_offset.get() + Duration::from_millis(400));
+    slint::platform::update_timers_and_animations();
 
     app.set_page(2);
     window.draw_if_needed(|r| {
         r.render(&mut buffer, 800);
     });
-    press(144., 65.);
-    release(144., 65.);
+    press(144., 90.);
+    release(144., 90.);
     slint::platform::update_timers_and_animations();
     assert!(
         app.get_touch_keyboard_open(),

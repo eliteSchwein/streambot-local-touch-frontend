@@ -330,6 +330,7 @@
   "dashboard_wallpaper_loading": "Loading wallpapers…",
   "dashboard_wallpaper_palette_error": "Could not apply wallpaper colors",
   "keyboard_symbols": "Symbols",
+  "keyboard_hide": "Hide keyboard",
   "no_track_information": "No track information",
   "queued_interactions_count": "%1 queued interactions",
   "system_updates_checking": "Checking…",

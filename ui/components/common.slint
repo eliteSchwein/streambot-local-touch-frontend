@@ -311,12 +311,22 @@ export component ListTile inherits Rectangle {
 // Key caps match the original Md3Keyboard (8px radius, small gaps, pressed state).
 export component TouchKey inherits Rectangle {
     in property <string> label: "";
+    in property <image> icon;
     in property <bool> accent: false;
     callback clicked();
     vertical-stretch: 1;
     border-radius: 8px;
     background: touch.pressed ? Theme.primary : (accent ? Theme.elevated : Theme.raised);
-    Text {
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    if root.icon.width > 0 : Image {
+        width: 24px;
+        height: 24px;
+        source: root.icon;
+        colorize: touch.pressed ? Theme.on-primary : Theme.text;
+    }
+    if root.icon.width == 0 : Text {
         text: root.label;
         color: touch.pressed ? Theme.on-primary : Theme.text;
         font-size: 17px;
