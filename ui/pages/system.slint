@@ -178,6 +178,8 @@ export component SystemPage inherits HorizontalLayout {
                             update-content := VerticalLayout {
                                 alignment: start;
                                 padding: 3px;
+                                padding-left: 8px;
+                                padding-right: 8px;
                                 spacing: 3px;
                                 HorizontalLayout {
                                     min-height: item.id == "system" && item.preview != "" ? 64px : 46px;
@@ -220,13 +222,17 @@ export component SystemPage inherits HorizontalLayout {
                                         }
                                         if item.preview != "" : Text { text: item.preview; color: Theme.muted; font-size: 12px; overflow: elide; }
                                     }
-                                    Md3Button {
-                                        label: root.loc("system_updates_update");
-                                        height: 28px;
-                                        filled: true;
-                                        enabled: item.active && root.updating-manager == ""
-                                            && !(item.id == "backend" ? root.updates-running : root.backend-update-running);
-                                        clicked => { root.run-update(item.id); }
+                                    // Centre the button against the whole row, not the row's top edge.
+                                    VerticalLayout {
+                                        alignment: center;
+                                        Md3Button {
+                                            label: root.loc("system_updates_update");
+                                            height: 28px;
+                                            filled: true;
+                                            enabled: item.active && root.updating-manager == ""
+                                                && !(item.id == "backend" ? root.updates-running : root.backend-update-running);
+                                            clicked => { root.run-update(item.id); }
+                                        }
                                     }
                                 }
                                 if item.updating && (item.stage != "" || item.progress >= 0) : SystemProgress {

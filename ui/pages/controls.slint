@@ -17,15 +17,34 @@ export component ControlsPage inherits VerticalLayout {
     pure callback loc(string) -> string;
     callback hide-keyboard();
 
+    property <int> tab-direction: 1;
+    property <bool> tab-running: false;
+    property <duration> tab-start;
+    property <float> tab-reveal: root.tab-running
+        ? 1 - pow(1 - clamp((animation-tick() - root.tab-start) / 260ms, 0, 1), 3) : 1;
+    function select-tab(tab: int) {
+        if tab == root.macro-tab { return; }
+        root.tab-direction = tab > root.macro-tab ? 1 : -1;
+        root.tab-start = animation-tick();
+        root.tab-running = true;
+        root.macro-tab = tab;
+    }
+    // Stops the animation-tick dependency once the transition is done.
+    Timer {
+        interval: 100ms;
+        running: root.tab-running;
+        triggered => { if animation-tick() - root.tab-start > 300ms { root.tab-running = false; } }
+    }
+
     padding: 10px;
     padding-bottom: root.touch-keyboard-open ? max(10px, root.keyboard-height - 42px) : 10px;
     spacing: 8px;
     // Full-width, tall tabs: the old compact pills were hard to hit on the touchscreen.
     HorizontalLayout {
         spacing: 8px;
-        PillButton { height: 52px; border-radius: 26px; horizontal-stretch: 1; label: root.loc("macros"); selected: root.macro-tab == 0; clicked => { root.macro-tab = 0; } }
-        PillButton { height: 52px; border-radius: 26px; horizontal-stretch: 1; label: root.loc("auto_macros"); selected: root.macro-tab == 1; clicked => { root.macro-tab = 1; } }
-        PillButton { height: 52px; border-radius: 26px; horizontal-stretch: 1; label: root.loc("channel_points"); selected: root.macro-tab == 2; clicked => { root.macro-tab = 2; } }
+        PillButton { height: 52px; border-radius: 26px; horizontal-stretch: 1; label: root.loc("macros"); selected: root.macro-tab == 0; clicked => { root.select-tab(0); } }
+        PillButton { height: 52px; border-radius: 26px; horizontal-stretch: 1; label: root.loc("auto_macros"); selected: root.macro-tab == 1; clicked => { root.select-tab(1); } }
+        PillButton { height: 52px; border-radius: 26px; horizontal-stretch: 1; label: root.loc("channel_points"); selected: root.macro-tab == 2; clicked => { root.select-tab(2); } }
     }
     KioskSearch {
         background: Theme.raised.with-alpha(0.94);
@@ -35,85 +54,98 @@ export component ControlsPage inherits VerticalLayout {
         activated => { root.touch-keyboard-open = true; }
         accepted => { root.hide-keyboard(); }
     }
-    if root.macro-tab == 0 && root.shown-macros.length == 0 : DrawerEmpty {
-        text: root.loc("macro_no_results");
-    }
-    if root.macro-tab == 0 && root.shown-macros.length > 0 : Scroller {
+    // The incoming tab's list slides in from the side of the tab that was tapped and fades in.
+    tab-area := Rectangle {
         vertical-stretch: 1;
-        VerticalLayout {
-            alignment: start;
-            grid-0 := Rectangle {
-                property <length> gap: 8px;
-                property <int> columns: self.width >= 640px ? 2 : 1;
-                property <length> tile-width: (self.width - (self.columns - 1) * self.gap) / self.columns;
-                height: ceil(root.shown-macros.length / self.columns) * (60px + self.gap) - self.gap;
-                for item[i] in root.shown-macros : ListTile {
-                    x: mod(i, grid-0.columns) * (grid-0.tile-width + grid-0.gap);
-                    y: floor(i / grid-0.columns) * (60px + grid-0.gap);
-                    width: grid-0.tile-width;
-                    title: item;
-                    trailing: "play";
-                    enabled: root.connection == "Connected";
-                    clicked => { root.trigger-macro(item); }
+        clip: true;
+        Rectangle {
+            x: (1 - root.tab-reveal) * root.tab-direction * 48px;
+            width: parent.width;
+            height: parent.height;
+            opacity: root.tab-reveal;
+            VerticalLayout {
+                if root.macro-tab == 0 && root.shown-macros.length == 0 : DrawerEmpty {
+                    text: root.loc("macro_no_results");
                 }
-            }
-        }
-    }
-    if root.macro-tab == 1 && root.shown-auto-macros.length == 0 : DrawerEmpty {
-        text: root.loc("auto_macro_no_results");
-    }
-    if root.macro-tab == 1 && root.shown-auto-macros.length > 0 : Scroller {
-        vertical-stretch: 1;
-        VerticalLayout {
-            alignment: start;
-            grid-1 := Rectangle {
-                property <length> gap: 8px;
-                property <int> columns: self.width >= 640px ? 2 : 1;
-                property <length> tile-width: (self.width - (self.columns - 1) * self.gap) / self.columns;
-                height: ceil(root.shown-auto-macros.length / self.columns) * (60px + self.gap) - self.gap;
-                for item[i] in root.shown-auto-macros : ListTile {
-                    x: mod(i, grid-1.columns) * (grid-1.tile-width + grid-1.gap);
-                    y: floor(i / grid-1.columns) * (60px + grid-1.gap);
-                    width: grid-1.tile-width;
-                    title: item.label;
-                    highlighted: item.active;
-                    trailing: "switch";
-                    checked: item.active;
-                    enabled: root.connection == "Connected";
-                    clicked => { root.toggle-auto-macro(item.id, !item.active); }
+                if root.macro-tab == 0 && root.shown-macros.length > 0 : Scroller {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        alignment: start;
+                        grid-0 := Rectangle {
+                            property <length> gap: 8px;
+                            property <int> columns: self.width >= 640px ? 2 : 1;
+                            property <length> tile-width: (self.width - (self.columns - 1) * self.gap) / self.columns;
+                            height: ceil(root.shown-macros.length / self.columns) * (60px + self.gap) - self.gap;
+                            for item[i] in root.shown-macros : ListTile {
+                                x: mod(i, grid-0.columns) * (grid-0.tile-width + grid-0.gap);
+                                y: floor(i / grid-0.columns) * (60px + grid-0.gap);
+                                width: grid-0.tile-width;
+                                title: item;
+                                trailing: "play";
+                                enabled: root.connection == "Connected";
+                                clicked => { root.trigger-macro(item); }
+                            }
+                        }
+                    }
                 }
-            }
-        }
-    }
-    if root.macro-tab == 2 && root.shown-channel-points.length == 0 : DrawerEmpty {
-        text: root.loc("channel_points_no_results");
-    }
-    if root.macro-tab == 2 && root.shown-channel-points.length > 0 : Scroller {
-        vertical-stretch: 1;
-        VerticalLayout {
-            alignment: start;
-            grid-2 := Rectangle {
-                property <length> gap: 8px;
-                property <int> columns: self.width >= 640px ? 2 : 1;
-                property <length> tile-width: (self.width - (self.columns - 1) * self.gap) / self.columns;
-                height: ceil(root.shown-channel-points.length / self.columns) * (60px + self.gap) - self.gap;
-                for item[i] in root.shown-channel-points : ListTile {
-                    x: mod(i, grid-2.columns) * (grid-2.tile-width + grid-2.gap);
-                    y: floor(i / grid-2.columns) * (60px + grid-2.gap);
-                    width: grid-2.tile-width;
-                    title: item.label;
-                    subtitle: item.subtitle;
-                    show-leading: true;
-                    leading-image: item.image;
-                    leading-icon: @image-url("../icons/mdi/play.svg");
-                    leading-tint: item.tint;
-                    leading-loading: item.image-loading;
-                    leading-dim: !item.active;
-                    highlighted: item.active;
-                    trailing: "switch";
-                    checked: item.active;
-                    enabled: root.connection == "Connected";
-                    clicked => { root.toggle-channel-point(item.id); }
+                if root.macro-tab == 1 && root.shown-auto-macros.length == 0 : DrawerEmpty {
+                    text: root.loc("auto_macro_no_results");
+                }
+                if root.macro-tab == 1 && root.shown-auto-macros.length > 0 : Scroller {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        alignment: start;
+                        grid-1 := Rectangle {
+                            property <length> gap: 8px;
+                            property <int> columns: self.width >= 640px ? 2 : 1;
+                            property <length> tile-width: (self.width - (self.columns - 1) * self.gap) / self.columns;
+                            height: ceil(root.shown-auto-macros.length / self.columns) * (60px + self.gap) - self.gap;
+                            for item[i] in root.shown-auto-macros : ListTile {
+                                x: mod(i, grid-1.columns) * (grid-1.tile-width + grid-1.gap);
+                                y: floor(i / grid-1.columns) * (60px + grid-1.gap);
+                                width: grid-1.tile-width;
+                                title: item.label;
+                                highlighted: item.active;
+                                trailing: "switch";
+                                checked: item.active;
+                                enabled: root.connection == "Connected";
+                                clicked => { root.toggle-auto-macro(item.id, !item.active); }
+                            }
+                        }
+                    }
+                }
+                if root.macro-tab == 2 && root.shown-channel-points.length == 0 : DrawerEmpty {
+                    text: root.loc("channel_points_no_results");
+                }
+                if root.macro-tab == 2 && root.shown-channel-points.length > 0 : Scroller {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        alignment: start;
+                        grid-2 := Rectangle {
+                            property <length> gap: 8px;
+                            property <int> columns: self.width >= 640px ? 2 : 1;
+                            property <length> tile-width: (self.width - (self.columns - 1) * self.gap) / self.columns;
+                            height: ceil(root.shown-channel-points.length / self.columns) * (60px + self.gap) - self.gap;
+                            for item[i] in root.shown-channel-points : ListTile {
+                                x: mod(i, grid-2.columns) * (grid-2.tile-width + grid-2.gap);
+                                y: floor(i / grid-2.columns) * (60px + grid-2.gap);
+                                width: grid-2.tile-width;
+                                title: item.label;
+                                subtitle: item.subtitle;
+                                show-leading: true;
+                                leading-image: item.image;
+                                leading-icon: @image-url("../icons/mdi/play.svg");
+                                leading-tint: item.tint;
+                                leading-loading: item.image-loading;
+                                leading-dim: !item.active;
+                                highlighted: item.active;
+                                trailing: "switch";
+                                checked: item.active;
+                                enabled: root.connection == "Connected";
+                                clicked => { root.toggle-channel-point(item.id); }
+                            }
+                        }
+                    }
                 }
             }
         }

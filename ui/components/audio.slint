@@ -36,36 +36,45 @@ export component AudioFader inherits Rectangle {
     accessible-role: slider;
     accessible-value: round(root.value * 100) + "%";
     accessible-enabled: root.enabled;
+    // Same look as AudioVerticalFader, laid on its side.
+    property <length> knob: 22px;
+    property <float> fraction: clamp((root.value - root.minimum) / max(0.001, root.maximum - root.minimum), 0, 1);
     function update-position(position: length) {
-        let fraction = clamp((position - 8px) / max(1px, root.width - 16px), 0, 1);
+        let fraction = clamp((position - root.knob / 2) / max(1px, root.width - root.knob), 0, 1);
         let increment = max(0.0001, root.step);
         root.value = clamp(root.minimum + round(fraction * (root.maximum - root.minimum) / increment) * increment,
             root.minimum, root.maximum);
     }
-    height: 26px;
+    height: 34px;
     horizontal-stretch: 1;
     Rectangle {
-        height: 6px;
-        x: 8px;
-        width: parent.width - 16px;
-        border-radius: 3px;
+        height: 12px;
+        x: root.knob / 2;
+        width: parent.width - root.knob;
+        border-radius: 6px;
         background: Theme.raised;
         opacity: root.enabled ? 1 : 0.5;
         Rectangle {
             x: 0px;
-            width: parent.width * clamp((root.value - root.minimum) / max(0.001, root.maximum - root.minimum), 0, 1);
-            border-radius: 3px;
+            width: parent.width * root.fraction;
+            border-radius: 6px;
             background: Theme.primary;
         }
     }
     Rectangle {
-        width: 16px;
-        height: 16px;
-        x: (parent.width - self.width) * clamp((root.value - root.minimum) / max(0.001, root.maximum - root.minimum), 0, 1);
-        border-radius: 8px;
-        background: root.enabled ? Theme.primary : Theme.muted;
+        width: root.knob;
+        height: parent.height;
+        x: (parent.width - root.knob) * root.fraction;
+        border-radius: root.knob / 2;
+        background: root.enabled ? (hit.pressed ? Theme.primary.brighter(0.2) : Theme.primary) : Theme.muted;
         border-width: fader-focus.has-focus ? 2px : 0px;
         border-color: Theme.text;
+        Rectangle {
+            width: 2px;
+            height: 14px;
+            border-radius: 1px;
+            background: root.enabled ? Theme.on-primary : Theme.raised;
+        }
     }
     fader-focus := FocusScope {
         enabled: root.enabled;
@@ -143,6 +152,11 @@ export component AudioChannelBase inherits Rectangle {
     }
     changed item => { if !root.fader-dragging { root.draft = root.item.volume; } }
     changed draft => { if root.draft > root.item.minimum { root.previous-volume = root.draft; } }
+    // Shared card look so strips and output rows match; a red border marks a muted device.
+    border-radius: 16px;
+    background: Theme.elevated.with-alpha(0.7);
+    border-width: root.item.muted ? 2px : 1px;
+    border-color: root.item.muted ? Theme.error : Theme.outline-variant.mix(Theme.primary, 0.6);
 }
 
 // Output row sized for a half-width card: name and mute on top, fader with -/+ below.
@@ -153,10 +167,6 @@ export component KioskAudioRow inherits AudioChannelBase {
     in property <string> mute-label;
     in property <string> link-volume-label;
     in property <string> levels-label;
-    border-radius: 14px;
-    background: Theme.elevated.with-alpha(0.7);
-    border-width: 1px;
-    border-color: Theme.outline-variant;
     height: 104px;
     VerticalLayout {
         padding: 10px;
@@ -188,7 +198,7 @@ export component KioskAudioRow inherits AudioChannelBase {
                 border-radius: 17px;
                 border-width: root.item.muted ? 0px : 1px;
                 border-color: Theme.muted;
-                background: root.item.muted ? Theme.primary : mute-touch.pressed ? Theme.elevated : Theme.raised;
+                background: root.item.muted ? Theme.error : mute-touch.pressed ? Theme.elevated : Theme.raised;
                 accessible-role: button;
                 accessible-label: root.mute-label;
                 accessible-action-default => { if root.ready { root.toggle-mute(); } }
@@ -201,12 +211,12 @@ export component KioskAudioRow inherits AudioChannelBase {
                             width: 17px;
                             height: 17px;
                             source: root.item.muted ? @image-url("../icons/mdi/volume-off.svg") : @image-url("../icons/mdi/volume-high.svg");
-                            colorize: root.item.muted ? Theme.on-primary : Theme.text;
+                            colorize: root.item.muted ? Theme.on-error : Theme.text;
                         }
                     }
                     Text {
                         text: root.item.per-link ? root.levels-label : round(root.draft * 100) + "%";
-                        color: root.item.muted ? Theme.on-primary : Theme.text;
+                        color: root.item.muted ? Theme.on-error : Theme.text;
                         font-size: 11px;
                         font-weight: 600;
                         vertical-alignment: center;
@@ -345,7 +355,7 @@ component StripButton inherits Rectangle {
     callback clicked();
     height: 42px;
     border-radius: 12px;
-    background: root.active ? Theme.primary : hit.pressed ? Theme.elevated : Theme.raised;
+    background: root.active ? Theme.error : hit.pressed ? Theme.elevated : Theme.raised;
     opacity: root.enabled ? 1 : 0.55;
     accessible-role: button;
     accessible-label: root.label;
@@ -356,7 +366,7 @@ component StripButton inherits Rectangle {
         spacing: 5px;
         VerticalLayout {
             alignment: center;
-            Image { width: 19px; height: 19px; source: root.icon; colorize: root.active ? Theme.on-primary : Theme.text; }
+            Image { width: 19px; height: 19px; source: root.icon; colorize: root.active ? Theme.on-error : Theme.text; }
         }
     }
     hit := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
@@ -368,10 +378,6 @@ export component AudioChannelStrip inherits AudioChannelBase {
     in property <string> mute-label;
     in property <string> link-volume-label;
     in property <string> levels-label;
-    border-radius: 16px;
-    background: Theme.elevated.with-alpha(0.7);
-    border-width: 1px;
-    border-color: root.item.muted ? Theme.outline-variant : Theme.outline-variant.mix(Theme.primary, 0.6);
     VerticalLayout {
         padding: 8px;
         spacing: 8px;

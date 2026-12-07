@@ -202,6 +202,7 @@ export component PillButton inherits Rectangle {
     border-radius: 20px;
     background: root.selected ? (pill-touch.pressed ? Theme.primary.darker(0.15) : Theme.primary)
         : pill-touch.pressed ? Theme.raised : Theme.elevated;
+    animate background, border-color { duration: 180ms; easing: ease-out; }
     border-width: 1px;
     border-color: root.selected ? Theme.primary : Theme.outline-variant;
     caption := Text {
@@ -209,6 +210,7 @@ export component PillButton inherits Rectangle {
         width: parent.width - 32px;
         text: root.label;
         color: root.selected ? Theme.on-primary : Theme.text;
+        animate color { duration: 180ms; easing: ease-out; }
         font-size: 13px;
         font-weight: root.selected ? 700 : 600;
         horizontal-alignment: center;
