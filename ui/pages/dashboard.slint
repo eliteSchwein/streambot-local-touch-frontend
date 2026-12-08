@@ -35,15 +35,6 @@ export component DashboardPage inherits HorizontalLayout {
     pure callback loc(string) -> string;
     pure callback stage(float, float) -> float;
 
-    pure function interaction-meta(item: InteractionEntry) -> string {
-        let source-key = "interaction_source_" + item.source;
-        let state-key = "interaction_state_" + item.state;
-        let source = root.loc(source-key);
-        let state = root.loc(state-key);
-        return (source == source-key ? item.source : source) + " · " + (state == state-key ? item.state : state)
-            + (item.eta > 0 ? " · " + item.eta + "s" : "")
-            + (item.alerts > 0 ? " · " + root.loc("interaction_alerts") + " " + item.alerts : "");
-    }
     // Empty slots are available for editing.
     pure function slot-shown(card: string) -> bool {
         return card != "" || root.dashboard-editing;
@@ -77,7 +68,7 @@ export component DashboardPage inherits HorizontalLayout {
             if root.view-left-0 == "interactions" : DashboardInteractionsCard {
                 items: root.dashboard-interactions;
                 empty-label: root.loc("no_interactions");
-                meta(item) => { return root.interaction-meta(item); }
+                loc(key) => { return root.loc(key); }
                 remove(uuid) => { root.remove-interaction(uuid); }
             }
             if root.view-left-0 == "auto_macros" : DashboardMacroCard {
@@ -122,7 +113,7 @@ export component DashboardPage inherits HorizontalLayout {
             if root.view-left-1 == "interactions" : DashboardInteractionsCard {
                 items: root.dashboard-interactions;
                 empty-label: root.loc("no_interactions");
-                meta(item) => { return root.interaction-meta(item); }
+                loc(key) => { return root.loc(key); }
                 remove(uuid) => { root.remove-interaction(uuid); }
             }
             if root.view-left-1 == "auto_macros" : DashboardMacroCard {
@@ -172,7 +163,7 @@ export component DashboardPage inherits HorizontalLayout {
             if root.view-right-0 == "interactions" : DashboardInteractionsCard {
                 items: root.dashboard-interactions;
                 empty-label: root.loc("no_interactions");
-                meta(item) => { return root.interaction-meta(item); }
+                loc(key) => { return root.loc(key); }
                 remove(uuid) => { root.remove-interaction(uuid); }
             }
             if root.view-right-0 == "auto_macros" : DashboardMacroCard {
@@ -217,7 +208,7 @@ export component DashboardPage inherits HorizontalLayout {
             if root.view-right-1 == "interactions" : DashboardInteractionsCard {
                 items: root.dashboard-interactions;
                 empty-label: root.loc("no_interactions");
-                meta(item) => { return root.interaction-meta(item); }
+                loc(key) => { return root.loc(key); }
                 remove(uuid) => { root.remove-interaction(uuid); }
             }
             if root.view-right-1 == "auto_macros" : DashboardMacroCard {

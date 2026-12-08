@@ -1,53 +1,126 @@
 import { Theme } from "../theme.slint";
 import { DialogScrim, PillButton } from "common.slint";
 
+component PowerTile inherits Rectangle {
+    in property <string> title;
+    in property <image> icon;
+    in property <string> symbol;
+    in property <color> tint: Theme.primary;
+    callback activated();
+
+    horizontal-stretch: 1;
+    min-width: 0px;
+    preferred-width: 0px;
+    border-radius: 16px;
+    background: root.tint.with-alpha(tile-hit.pressed ? 0.32 : 0.16);
+    animate background { duration: 130ms; }
+    accessible-role: button;
+    accessible-label: root.title;
+    accessible-action-default => { root.activated(); }
+
+    VerticalLayout {
+        padding: 8px;
+        spacing: 8px;
+        alignment: center;
+        Rectangle {
+            height: 32px;
+            if root.symbol != "" : Path {
+                width: 30px;
+                height: 30px;
+                x: (parent.width - self.width) / 2;
+                viewbox-width: 24;
+                viewbox-height: 24;
+                commands: root.symbol;
+                fill: transparent;
+                stroke: root.tint;
+                stroke-width: 1.8px;
+            }
+            if root.symbol == "" : Image {
+                width: 32px;
+                height: 32px;
+                x: (parent.width - self.width) / 2;
+                source: root.icon;
+                colorize: root.tint;
+            }
+        }
+        Text {
+            text: root.title;
+            color: root.tint;
+            font-size: 15px;
+            font-weight: 600;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+    }
+
+    tile-hit := TouchArea { clicked => { root.activated(); } }
+}
+
 export component PowerMenu inherits DialogScrim {
     callback close();
     callback power-action(string);
+    callback lock-display();
     pure callback loc(string) -> string;
 
-    dim: 0.6;
+    dim: 0.62;
     TouchArea { clicked => { root.close(); } }
     Rectangle {
         opacity: root.progress;
-        transform-scale: 0.94 + 0.06 * root.progress;
-        width: min(parent.width - 40px, 440px);
-        height: 378px;
+        transform-scale: 0.96 + 0.04 * root.progress;
+        width: min(parent.width - 24px, 740px);
+        height: 254px;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
-        border-radius: 22px;
+        border-width: 1px;
+        border-color: Theme.outline-variant;
+        border-radius: 26px;
         background: Theme.surface;
+        TouchArea {}
+
         VerticalLayout {
             padding: 18px;
-            spacing: 9px;
-            Text { text: root.loc("power_menu"); font-size: 22px; font-weight: 600; color: Theme.text; }
-            Rectangle {
-                height: 74px; background: Theme.elevated; border-radius: 14px;
-                HorizontalLayout { padding: 12px; spacing: 12px;
-                    Image { source: @image-url("../icons/mdi/power-standby.svg"); width: 36px; height: 36px; }
-                    VerticalLayout { Text { text: root.loc("shutdown_device"); color: Theme.text; font-size: 15px; } Text { text: root.loc("shutdown_device_text"); color: Theme.muted; font-size: 11px; } }
-                }
-                TouchArea { clicked => { root.power-action("poweroff"); } }
+            spacing: 10px;
+            Text {
+                height: 30px;
+                text: root.loc("power_menu");
+                color: Theme.text;
+                font-size: 22px;
+                font-weight: 600;
+                vertical-alignment: center;
             }
-            Rectangle {
-                height: 74px; background: Theme.elevated; border-radius: 14px;
-                HorizontalLayout { padding: 12px; spacing: 12px;
-                    Image { source: @image-url("../icons/mdi/restart.svg"); width: 36px; height: 36px; }
-                    VerticalLayout { Text { text: root.loc("restart_device"); color: Theme.text; font-size: 15px; } Text { text: root.loc("restart_device_text"); color: Theme.muted; font-size: 11px; } }
-                }
-                TouchArea { clicked => { root.power-action("reboot"); } }
-            }
-            Rectangle {
-                height: 74px; background: Theme.elevated; border-radius: 14px;
-                HorizontalLayout { padding: 12px; spacing: 12px;
-                    Image { source: @image-url("../icons/mdi/server.svg"); width: 36px; height: 36px; }
-                    VerticalLayout { Text { text: root.loc("restart_backend"); color: Theme.text; font-size: 15px; } Text { text: root.loc("restart_backend_text"); color: Theme.muted; font-size: 11px; } }
-                }
-                TouchArea { clicked => { root.power-action("restart-backend"); } }
-            }
+
             HorizontalLayout {
-                Rectangle { horizontal-stretch: 1; background: transparent; }
-                PillButton { min-width: 108px; label: root.loc("cancel"); clicked => { root.close(); } }
+                height: 128px;
+                spacing: 20px;
+                PowerTile {
+                    title: root.loc("display_lock");
+                    tint: Theme.primary;
+                    symbol: "M5 10 H19 V21 H5 Z M8 10 V7 A4 4 0 0 1 16 7 V10 M12 14 V17";
+                    activated => { root.lock-display(); }
+                }
+                PowerTile {
+                    title: root.loc("restart_backend");
+                    tint: Theme.success;
+                    icon: @image-url("../icons/mdi/server.svg");
+                    activated => { root.power-action("restart-backend"); }
+                }
+                PowerTile {
+                    title: root.loc("restart_device");
+                    tint: #f2c578;
+                    icon: @image-url("../icons/mdi/restart.svg");
+                    activated => { root.power-action("reboot"); }
+                }
+                PowerTile {
+                    title: root.loc("shutdown_device");
+                    icon: @image-url("../icons/mdi/power-standby.svg");
+                    tint: Theme.error;
+                    activated => { root.power-action("poweroff"); }
+                }
+            }
+
+            HorizontalLayout {
+                alignment: end;
+                PillButton { label: root.loc("close"); clicked => { root.close(); } }
             }
         }
     }

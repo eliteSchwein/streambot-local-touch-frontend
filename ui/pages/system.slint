@@ -1,7 +1,7 @@
 import { Theme } from "../theme.slint";
 import { SystemMetric, SystemStats, SystemStorage, UpdateEntry } from "../types.slint";
-import { DrawerEmpty, DrawerTitle, GlassCard, Md3Button, Scroller } from "../components/common.slint";
-import { SystemDetail, SystemHeading, SystemLanguage, SystemProgress, SystemRing } from "../components/system.slint";
+import { DrawerEmpty, DrawerTitle, GlassCard, Md3Button, Scroller, SelectMenu } from "../components/common.slint";
+import { SystemDetail, SystemHeading, SystemProgress, SystemRing } from "../components/system.slint";
 
 export component SystemPage inherits HorizontalLayout {
     in property <SystemStats> system-stats;
@@ -256,11 +256,12 @@ export component SystemPage inherits HorizontalLayout {
                 spacing: 8px;
                 alignment: start;
                 DrawerTitle { text: root.loc("language"); }
-                SystemLanguage {
-                    language: root.language;
-                    english: root.loc("english");
-                    german: root.loc("german");
-                    selected(code) => { root.choose-language(code); }
+                SelectMenu {
+                    options: [root.loc("english"), root.loc("german")];
+                    current-index: root.language == "de" ? 1 : 0;
+                    label: root.loc("language");
+                    opens-above: true;
+                    selected(index) => { root.choose-language(index == 1 ? "de" : "en"); }
                 }
             }
         }

@@ -12,6 +12,7 @@ import { AudioRoutingDialog, VolumeOsd } from "components/audio-overlays.slint";
 import { DashboardPicker } from "components/dashboard-picker.slint";
 import { TouchKeyboard } from "components/touch-keyboard.slint";
 import { PowerMenu } from "components/power-menu.slint";
+import { LockScreen } from "components/lock-screen.slint";
 import { BatteryDialog } from "components/battery-dialog.slint";
 
 // Re-exported so the generated Rust API keeps these names.
@@ -81,6 +82,25 @@ export component App inherits Window {
     in-out property <string> edit-right-1: "";
     in-out property <bool> power-menu-open: false;
     in-out property <bool> power-details-open;
+    in property <bool> display-locked;
+    changed display-locked => { if !root.display-locked { keyboard-dismiss-focus.focus(); } }
+    in property <bool> display-asleep;
+    in property <bool> display-waking;
+    in property <bool> display-sleep-available;
+    in property <bool> display-sleep-error;
+    in property <int> display-timeout;
+    in property <bool> display-pin-enabled;
+    in property <int> display-pin-retry;
+    in property <string> display-time;
+    in property <string> display-date;
+    in-out property <bool> display-settings-open;
+    in-out property <bool> display-settings-error;
+    callback lock-display();
+    callback unlock-display(string);
+    callback display-power-key();
+    callback choose-display-timeout(int);
+    callback save-display-pin(string);
+    pure callback display-erase-digit(string) -> string;
     in property <int> battery-percent: -1;
     in property <bool> battery-charging;
     in property <BatteryDetails> battery-details: { state: 0, minutes: 0, watts: -1, health: -1 };
@@ -96,6 +116,10 @@ export component App inherits Window {
         if root.power-menu-open { root.power-details-open = false; }
     }
     changed power-details-open => {
+        if !root.power-details-open {
+            root.display-settings-open = false;
+            root.display-settings-error = false;
+        }
         root.power-details-visibility(root.power-details-open);
     }
     in-out property <bool> network-drawer-open: false;
@@ -159,7 +183,7 @@ export component App inherits Window {
     in-out property <bool> wallpaper-picker-loading;
     callback wallpaper-picker-closed();
     // The visualizer stream is only needed while a music card is on screen.
-    out property <bool> music-visible: root.page == 0
+    out property <bool> music-visible: !root.display-locked && root.page == 0
         && (root.view-left-0 == "music" || root.view-left-1 == "music"
             || root.view-right-0 == "music" || root.view-right-1 == "music");
     callback music-visible-changed(bool);
@@ -371,6 +395,7 @@ export component App inherits Window {
     pure callback matches(string,string) -> bool;
 
     Image {
+        visible: !root.display-locked;
         width: parent.width;
         height: parent.height;
         source: root.wallpaper-image;
@@ -379,6 +404,7 @@ export component App inherits Window {
         transform-scale: 1.08 - 0.08 * root.stage(0, 0.9);
     }
     VerticalLayout {
+        visible: !root.display-locked;
         spacing: 0px;
         content-area := Rectangle {
             vertical-stretch: 1;
@@ -538,7 +564,6 @@ export component App inherits Window {
             dashboard-editing: root.dashboard-editing;
             battery-percent: root.battery-percent;
             battery-charging: root.battery-charging;
-            power-profiles-available: root.power-profiles.length > 0;
             navigate(target) => { root.open-page(target, 1); }
             toggle-dashboard-editor => { root.toggle-dashboard-editor(); }
             open-wallpaper-picker => { root.dashboard-open-picker("wallpaper"); }
@@ -637,7 +662,7 @@ export component App inherits Window {
         hide-keyboard => { root.hide-keyboard(); }
     }
 
-    if root.osd-visible && root.page != 1 && !root.network-drawer-open && !root.dashboard-editing && !root.touch-keyboard-open : VolumeOsd {
+    if !root.display-locked && root.osd-visible && root.page != 1 && !root.network-drawer-open && !root.dashboard-editing && !root.touch-keyboard-open : VolumeOsd {
         y: parent.height - self.height - 60px;
         x: (parent.width - self.width) / 2;
         width: min(520px, parent.width);
@@ -660,6 +685,14 @@ export component App inherits Window {
         profile-busy: root.power-profile-busy;
         profile-failed: root.power-profile-failed;
         profile-error: root.power-profile-error;
+        show-display <=> root.display-settings-open;
+        sleep-available: root.display-sleep-available;
+        timeout: root.display-timeout;
+        pin-enabled: root.display-pin-enabled;
+        save-error: root.display-settings-error;
+        choose-timeout(seconds) => { root.choose-display-timeout(seconds); }
+        save-pin(code) => { root.save-display-pin(code); }
+        erase-digit(value) => { return root.display-erase-digit(value); }
         choose-profile(profile) => { root.choose-power-profile(profile); }
         loc(key) => { return root.loc(key); }
     }
@@ -669,6 +702,27 @@ export component App inherits Window {
         height: parent.height;
         close => { root.power-menu-open = false; }
         power-action(action) => { root.power-action(action); }
+        lock-display => { root.lock-display(); }
+        loc(key) => { return root.loc(key); }
+    }
+
+    LockScreen {
+        active: root.display-locked;
+        width: parent.width;
+        height: parent.height;
+        wallpaper: root.wallpaper-image;
+        time: root.display-time;
+        date: root.display-date;
+        asleep: root.display-asleep;
+        waking: root.display-waking;
+        sleep-error: root.display-sleep-error;
+        pin-enabled: root.display-pin-enabled;
+        retry-label: root.display-pin-retry == 0 ? ""
+            : root.fill-text(root.loc("display_pin_retry"), "{seconds}", root.display-pin-retry + "");
+        interactions: root.dashboard-interactions;
+        connected: root.connection == "Connected";
+        unlock(code) => { root.unlock-display(code); }
+        erase-digit(value) => { return root.display-erase-digit(value); }
         loc(key) => { return root.loc(key); }
     }
 }

@@ -29,7 +29,7 @@ pub(crate) fn save_touch_dev_page(path: &Path, enabled: bool) -> io::Result<()> 
     write_settings(path, &settings)
 }
 
-fn read_settings(path: &Path) -> io::Result<Value> {
+pub(crate) fn read_settings(path: &Path) -> io::Result<Value> {
     let data = match fs::read_to_string(path) {
         Ok(contents) => serde_json::from_str::<Value>(&contents).map_err(|e| {
             io::Error::new(
@@ -49,7 +49,7 @@ fn read_settings(path: &Path) -> io::Result<Value> {
     Ok(data)
 }
 
-fn write_settings(path: &Path, data: &Value) -> io::Result<()> {
+pub(crate) fn write_settings(path: &Path, data: &Value) -> io::Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }

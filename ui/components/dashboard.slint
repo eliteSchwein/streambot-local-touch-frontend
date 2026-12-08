@@ -344,13 +344,23 @@ export component DashboardMusicCard inherits GlassCard {
 export component DashboardInteractionsCard inherits GlassCard {
     in property <[InteractionEntry]> items;
     in property <string> empty-label;
-    pure callback meta(InteractionEntry) -> string;
+    in property <bool> read-only;
+    pure callback loc(string) -> string;
+    pure function meta(item: InteractionEntry) -> string {
+        let source-key = "interaction_source_" + item.source;
+        let state-key = "interaction_state_" + item.state;
+        let source = root.loc(source-key);
+        let state = root.loc(state-key);
+        return (source == source-key ? item.source : source) + " · " + (state == state-key ? item.state : state)
+            + (item.eta > 0 ? " · " + item.eta + "s" : "")
+            + (item.alerts > 0 ? " · " + root.loc("interaction_alerts") + " " + item.alerts : "");
+    }
     callback remove(string);
     tint-opacity: 0.88;
     vertical-stretch: 1;
     min-height: 0px;
     VerticalLayout {
-        padding: 14px;
+        padding: root.read-only ? 0px : 14px;
         spacing: 5px;
         if root.items.length == 0 : Text {
             vertical-stretch: 1;
@@ -363,10 +373,10 @@ export component DashboardInteractionsCard inherits GlassCard {
         if root.items.length > 0 : Scroller {
             min-height: 0px;
             VerticalLayout {
-                spacing: 5px;
+                spacing: root.read-only ? 4px : 5px;
                 alignment: start;
                 for item in root.items : Rectangle {
-                    height: 50px;
+                    height: root.read-only ? 43px : 50px;
                     border-radius: 12px;
                     background: (item.active ? Theme.elevated : Theme.raised).with-alpha(0.94);
                     Rectangle {
@@ -395,11 +405,11 @@ export component DashboardInteractionsCard inherits GlassCard {
                             horizontal-stretch: 1;
                             alignment: center;
                             spacing: 1px;
-                            Text { text: item.name; color: Theme.text; font-size: 11px; font-weight: 600; overflow: elide; }
-                            Text { text: root.meta(item); color: item.failed ? Theme.error : Theme.muted; font-size: 8px; overflow: elide; }
-                            if item.uuid != "" : Text { text: item.uuid; color: Theme.outline; font-size: 7px; overflow: elide; }
+                            Text { text: item.name; color: Theme.text; font-size: root.read-only ? 14px : 11px; font-weight: 600; overflow: elide; }
+                            Text { text: root.meta(item); color: item.failed ? Theme.error : Theme.muted; font-size: root.read-only ? 11px : 8px; overflow: elide; }
+                            if !root.read-only && item.uuid != "" : Text { text: item.uuid; color: Theme.outline; font-size: 7px; overflow: elide; }
                         }
-                        VerticalLayout {
+                        if !root.read-only : VerticalLayout {
                             alignment: center;
                             MusicIconButton { diameter: 34px; icon: @image-url("../icons/mdi/close.svg"); clicked => { root.remove(item.uuid); } }
                         }

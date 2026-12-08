@@ -57,7 +57,6 @@ export component BottomNavigation inherits Rectangle {
     in property <bool> dashboard-editing;
     in property <int> battery-percent: -1;
     in property <bool> battery-charging;
-    in property <bool> power-profiles-available;
     callback navigate(int);
     callback toggle-dashboard-editor();
     callback open-wallpaper-picker();
@@ -66,12 +65,10 @@ export component BottomNavigation inherits Rectangle {
     callback open-power-details();
     pure callback loc(string) -> string;
 
-    property <bool> show-power-details: root.battery-percent >= 0 || root.power-profiles-available;
     property <length> side-margin: 10px;
-    // Without a battery only the plug icon is shown, so the slot shrinks to keep the edit pen close.
-    property <length> battery-width: root.battery-percent >= 0 ? 80px : 22px;
+    property <length> battery-width: root.battery-percent >= 0 ? 80px : 44px;
     property <length> edit-width: 40px;
-    property <length> edit-x: root.side-margin + (root.show-power-details ? root.battery-width + 4px : 0px);
+    property <length> edit-x: root.side-margin + root.battery-width + 4px;
     property <int> page-count: root.dev-page-enabled ? 6 : 5;
     property <length> page-spacing: 10px;
     // Reserve equal space on both sides so the page buttons stay centered at narrow widths.
@@ -129,23 +126,22 @@ export component BottomNavigation inherits Rectangle {
         }
         TouchArea { clicked => { root.toggle-dashboard-editor(); } }
     }
-    if root.show-power-details : Rectangle {
+    Rectangle {
         width: root.battery-width;
         height: 40px;
         x: root.side-margin;
         y: (parent.height - self.height) / 2;
         accessible-role: button;
-        accessible-label: root.battery-percent < 0 ? root.loc("power_profiles")
-            : root.loc("battery") + " " + root.battery-percent + "%"
+        accessible-label: root.battery-percent < 0 ? root.loc("battery_and_power")
+            : root.loc("battery_and_power") + " " + root.battery-percent + "%"
                 + (root.battery-charging ? " · " + root.loc("battery_charging") : "");
         accessible-action-default => { root.open-power-details(); }
-        // No battery: show a power plug (MDI "power-plug") instead of a text label.
+        border-radius: 20px;
+        background: energy-hit.pressed ? Theme.elevated : transparent;
         if root.battery-percent < 0 : Path {
-            // Viewbox cropped to the glyph bounds so it sits flush left.
             width: 14px;
             height: 21px;
-            // Left gap to the bar edge matches the bottom gap.
-            x: (root.height - self.height) / 2 - root.side-margin;
+            x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             viewbox-x: 6;
             viewbox-y: 3;
@@ -203,7 +199,7 @@ export component BottomNavigation inherits Rectangle {
                 vertical-alignment: center;
             }
         }
-        TouchArea { clicked => { root.open-power-details(); } }
+        energy-hit := TouchArea { clicked => { root.open-power-details(); } }
     }
     Rectangle {
         width: 40px;
@@ -211,7 +207,11 @@ export component BottomNavigation inherits Rectangle {
         x: parent.width - self.width - 10px;
         y: (parent.height - self.height) / 2;
         border-radius: 20px;
-        Image { width: 21px; height: 21px; source: @image-url("../icons/mdi/power.svg"); }
-        TouchArea { clicked => { root.open-power-menu(); } }
+        background: menu-hit.pressed ? Theme.elevated : transparent;
+        accessible-role: button;
+        accessible-label: root.loc("power_menu");
+        accessible-action-default => { root.open-power-menu(); }
+        Image { width: 21px; height: 21px; source: @image-url("../icons/mdi/power.svg"); colorize: Theme.text; }
+        menu-hit := TouchArea { clicked => { root.open-power-menu(); } }
     }
 }

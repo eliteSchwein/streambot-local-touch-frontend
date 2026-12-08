@@ -104,6 +104,9 @@ pub(super) fn handle_dev_key(
     state: ElementState,
     repeat: bool,
 ) -> EventResult {
+    if app.get_display_locked() {
+        return EventResult::Propagate;
+    }
     if key != PhysicalKey::Code(KeyCode::Backquote) || !modifiers.is_empty() {
         return EventResult::Propagate;
     }

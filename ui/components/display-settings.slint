@@ -1,0 +1,140 @@
+import { Theme } from "../theme.slint";
+import { DrawerTitle, Md3Button, SelectMenu } from "common.slint";
+import { PinPad } from "lock-screen.slint";
+
+export component DisplaySettings inherits Rectangle {
+    in property <bool> sleep-available;
+    in property <int> timeout;
+    in property <bool> pin-enabled;
+    in property <bool> save-error;
+    callback choose-timeout(int);
+    callback save-pin(string);
+    pure callback erase-digit(string) -> string;
+    pure callback loc(string) -> string;
+
+    in-out property <bool> editing-pin;
+    property <string> new-pin;
+    property <bool> mismatch;
+    property <[int]> timeouts: [0, 60, 300, 900, 1800, 3600];
+    changed editing-pin => {
+        if !root.editing-pin {
+            root.new-pin = "";
+            root.mismatch = false;
+        }
+    }
+
+    function cancel-pin() {
+        root.editing-pin = false;
+    }
+
+    if !root.editing-pin : VerticalLayout {
+        alignment: start;
+        spacing: 8px;
+        HorizontalLayout {
+            height: 72px;
+            spacing: 16px;
+            padding-left: 8px;
+            padding-right: 8px;
+            VerticalLayout {
+                alignment: center;
+                spacing: 4px;
+                horizontal-stretch: 1;
+                DrawerTitle { text: root.loc("display_auto_sleep"); }
+                if !root.sleep-available : Text {
+                    text: root.loc("display_sleep_unavailable");
+                    color: Theme.muted;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                }
+            }
+            VerticalLayout {
+                width: 184px;
+                alignment: center;
+                SelectMenu {
+                    label: root.loc("display_auto_sleep");
+                    options: [
+                        root.loc("display_never"),
+                        root.loc("display_one_minute"),
+                        root.loc("display_five_minutes"),
+                        root.loc("display_fifteen_minutes"),
+                        root.loc("display_thirty_minutes"),
+                        root.loc("display_one_hour"),
+                    ];
+                    current-index: root.timeout == 0 ? 0 : root.timeout == 60 ? 1
+                        : root.timeout == 300 ? 2 : root.timeout == 1800 ? 4 : root.timeout == 3600 ? 5 : 3;
+                    option-height: 40px;
+                    selected(index) => { root.choose-timeout(root.timeouts[index]); }
+                }
+            }
+        }
+
+        Rectangle { height: 1px; background: Theme.outline-variant; }
+
+        HorizontalLayout {
+            height: 72px;
+            spacing: 8px;
+            padding-left: 8px;
+            padding-right: 8px;
+            VerticalLayout {
+                alignment: center;
+                spacing: 4px;
+                horizontal-stretch: 1;
+                DrawerTitle { text: root.loc("display_lock_pin"); }
+                Text {
+                    text: root.loc(root.pin-enabled ? "display_pin_enabled" : "display_pin_disabled");
+                    font-size: 13px;
+                    color: Theme.muted;
+                    wrap: word-wrap;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Md3Button {
+                    height: 44px;
+                    width: 112px;
+                    filled: true;
+                    label: root.loc(root.pin-enabled ? "display_change_pin" : "display_set_pin");
+                    clicked => { root.editing-pin = true; }
+                }
+            }
+            if root.pin-enabled : VerticalLayout {
+                alignment: center;
+                Md3Button {
+                    height: 44px;
+                    width: 112px;
+                    label: root.loc("display_remove_pin");
+                    clicked => { root.save-pin(""); }
+                }
+            }
+        }
+    }
+
+    if root.editing-pin : VerticalLayout {
+        alignment: center;
+        spacing: 6px;
+        HorizontalLayout {
+            alignment: center;
+            PinPad {
+                width: 490px;
+                key-height: root.save-error ? 54px : 60px;
+                prompt: root.loc(root.mismatch ? "display_pin_mismatch"
+                    : root.new-pin != "" ? "display_confirm_pin" : "display_pin_hint");
+                erase-digit(value) => { return root.erase-digit(value); }
+                cancelled => { root.cancel-pin(); }
+                submitted(value) => {
+                    if root.new-pin == "" {
+                        root.new-pin = value;
+                        root.mismatch = false;
+                    } else if root.new-pin == value {
+                        root.save-pin(value);
+                        if !root.save-error { root.cancel-pin(); }
+                    } else {
+                        root.new-pin = "";
+                        root.mismatch = true;
+                    }
+                }
+                loc(key) => { return root.loc(key); }
+            }
+        }
+    }
+}

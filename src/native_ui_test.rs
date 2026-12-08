@@ -796,13 +796,13 @@ fn kiosk_pages_render_and_actions_use_the_displayed_device() {
         });
         let nav_background = buffer[450 * 800 + 9];
         assert!(
-            (434..474).all(|y| buffer[y * 800 + 10..y * 800 + 50]
+            (434..474).all(|y| buffer[y * 800 + 58..y * 800 + 98]
                 .iter()
                 .all(|pixel| *pixel == nav_background)),
             "the edit pen is hidden when the connection is {connection}"
         );
-        press(30., 471.);
-        release(30., 471.);
+        press(78., 471.);
+        release(78., 471.);
         assert!(!app.get_dashboard_editing());
     }
 
@@ -824,11 +824,11 @@ fn kiosk_pages_render_and_actions_use_the_displayed_device() {
             weak.unwrap().set_dashboard_editing(false);
         });
     }
-    press(30., 471.);
-    release(30., 471.);
+    press(78., 471.);
+    release(78., 471.);
     assert!(app.get_dashboard_editing());
-    press(30., 471.);
-    release(30., 471.);
+    press(78., 471.);
+    release(78., 471.);
     assert!(saved.get(), "the checkmark saves the dashboard");
     assert!(!app.get_dashboard_editing());
     press(770., 471.);
@@ -875,26 +875,35 @@ fn kiosk_pages_render_and_actions_use_the_displayed_device() {
         "tapping the battery opens its own dialog"
     );
     assert!(!app.get_power_menu_open());
+    elapsed_offset.set(elapsed_offset.get() + Duration::from_millis(300));
+    slint::platform::update_timers_and_animations();
     window.draw_if_needed(|r| {
         r.render(&mut buffer, 800);
     });
-    press(200., 359.);
-    release(200., 359.);
+    let energy_overview = buffer.clone();
+    app.window().dispatch_event(WindowEvent::PointerScrolled {
+        position: LogicalPosition::new(400., 243.),
+        delta_x: 0.,
+        delta_y: -180.,
+    });
+    press(400., 267.);
+    move_pointer(400., 159.);
+    release(400., 159.);
+    slint::platform::update_timers_and_animations();
+    window.draw_if_needed(|r| {
+        r.render(&mut buffer, 800);
+    });
+    assert!(
+        buffer == energy_overview,
+        "the energy overview stays fixed while scrolling or dragging"
+    );
+    press(260., 329.);
+    release(260., 329.);
     assert_eq!(profile_rx.try_recv().unwrap(), "power-saver");
-    press(600., 412.);
-    release(600., 412.);
+    press(620., 412.);
+    release(620., 412.);
     assert!(!app.get_power_details_open());
     app.set_battery_percent(-1);
-    press(770., 471.);
-    release(770., 471.);
-    press(250., 380.);
-    release(250., 380.);
-    assert!(
-        !app.get_power_details_open(),
-        "the Power menu has no battery shortcut"
-    );
-    app.set_power_menu_open(false);
-    // Without a battery the slot shrinks to the plug icon (x 10..32).
     press(20., 453.);
     release(20., 453.);
     assert!(
@@ -1168,4 +1177,267 @@ fn kiosk_pages_render_and_actions_use_the_displayed_device() {
     release(400., 300.);
     assert!(!app.get_network_drawer_open());
     app.hide().unwrap();
+}
+
+#[test]
+fn kiosk_lock_shows_live_interactions_and_requires_the_configured_pin() {
+    let window = MinimalSoftwareWindow::new(Default::default());
+    let elapsed = Rc::new(Cell::new(Duration::ZERO));
+    slint::platform::set_platform(Box::new(TestDisplay {
+        window: window.clone(),
+        started: Instant::now(),
+        elapsed_offset: elapsed.clone(),
+    }))
+    .unwrap();
+    let app = App::new().unwrap();
+    app.show().unwrap();
+    window.set_size(PhysicalSize::new(700, 450));
+    let settings_path = std::env::temp_dir().join(format!(
+        "streambot-display-test-{}.json",
+        std::process::id()
+    ));
+    config::write_settings(&settings_path, &json!({"touch_dev_page": true})).unwrap();
+    let (tx, _) = mpsc::unbounded_channel();
+    ui_handlers::install(&app, tx);
+    app.set_language("en".into());
+    let _display = display::install(&app, settings_path.clone());
+    app.set_connection("Connected".into());
+    app.set_page(3);
+
+    let mut buffer = vec![Rgb8Pixel::default(); 700 * 450];
+    let mut render = |advance_ms| {
+        elapsed.set(elapsed.get() + Duration::from_millis(advance_ms));
+        slint::platform::update_timers_and_animations();
+        window.draw_if_needed(|renderer| {
+            renderer.render(&mut buffer, 700);
+        });
+        buffer.clone()
+    };
+    let press_key = |key: slint::SharedString| {
+        app.window()
+            .dispatch_event(WindowEvent::KeyPressed { text: key.clone() });
+        app.window()
+            .dispatch_event(WindowEvent::KeyReleased { text: key });
+    };
+    let pointer = |event| app.window().dispatch_event(event);
+    let press = |x, y| {
+        pointer(WindowEvent::PointerPressed {
+            position: LogicalPosition::new(x, y),
+            button: PointerEventButton::Left,
+        })
+    };
+    let release = |x, y| {
+        pointer(WindowEvent::PointerReleased {
+            position: LogicalPosition::new(x, y),
+            button: PointerEventButton::Left,
+        })
+    };
+    let tap = |x, y| {
+        press(x, y);
+        release(x, y);
+    };
+    let swipe = |start_y, end_y| {
+        press(350., start_y);
+        pointer(WindowEvent::PointerMoved {
+            position: LogicalPosition::new(350., end_y),
+        });
+        release(350., end_y);
+    };
+
+    render(0);
+    render(1200);
+    tap(32., 425.);
+    assert!(
+        app.get_power_details_open(),
+        "energy settings are reachable without a battery or profile"
+    );
+    tap(554., 131.);
+    assert!(
+        app.get_display_settings_open(),
+        "sleep and PIN settings are in the energy dialog"
+    );
+    assert!(!app.get_display_sleep_available());
+    render(0);
+    render(300);
+    tap(525., 177.);
+    render(0);
+    tap(525., 305.);
+    assert_eq!(
+        app.get_display_timeout(),
+        300,
+        "timeout choices are available before the device can enter display sleep"
+    );
+    assert_eq!(
+        config::read_settings(&settings_path).unwrap()["touch_display_timeout"],
+        300
+    );
+    tap(525., 177.);
+    press_key(Key::DownArrow.into());
+    press_key(Key::Escape.into());
+    assert_eq!(app.get_display_timeout(), 300);
+    tap(525., 177.);
+    render(0);
+    press_key(Key::DownArrow.into());
+    press_key(Key::Return.into());
+    assert_eq!(
+        app.get_display_timeout(),
+        900,
+        "keyboard navigation selects the next timeout"
+    );
+    tap(525., 177.);
+    render(0);
+    tap(525., 305.);
+    assert_eq!(app.get_display_timeout(), 300);
+    app.set_display_sleep_available(true);
+    tap(587., 345.);
+    assert!(!app.get_power_details_open() && !app.get_display_settings_open());
+
+    app.invoke_display_power_key();
+    assert!(app.get_power_menu_open());
+    render(0);
+    render(300);
+    tap(600., 305.);
+    assert!(!app.get_power_menu_open());
+    assert!(!app.get_power_details_open());
+
+    app.invoke_display_power_key();
+    render(0);
+    let power_menu = render(300);
+    let tile_colors = [125, 275, 425, 575].map(|x| power_menu[180 * 700 + x]);
+    assert!(
+        tile_colors
+            .iter()
+            .enumerate()
+            .all(|(index, color)| { !tile_colors[..index].contains(color) }),
+        "each power action has a distinct tint"
+    );
+    let (power_tx, power_rx) = std::sync::mpsc::channel();
+    app.on_power_action(move |action| power_tx.send(action).unwrap());
+    for x in [185., 350., 515.] {
+        tap(x, 221.);
+        assert!(
+            power_rx.try_recv().is_err(),
+            "tile gaps must not trigger actions"
+        );
+        assert!(app.get_power_menu_open() && !app.get_display_locked());
+    }
+    for (x, expected) in [
+        (275., "restart-backend"),
+        (425., "reboot"),
+        (575., "poweroff"),
+    ] {
+        tap(x, 221.);
+        assert_eq!(power_rx.try_recv().unwrap(), expected);
+    }
+    tap(125., 221.);
+    assert!(
+        app.get_display_locked(),
+        "the power menu's lock tile is actionable"
+    );
+    assert!(!app.get_power_menu_open());
+    app.set_display_waking(true);
+    let entering = render(0);
+    assert_ne!(entering, render(130), "the lock screen animates in");
+    press_key(Key::Return.into());
+    swipe(422., 300.);
+    assert!(app.get_display_locked(), "the wake gesture must not unlock");
+    assert_eq!(app.get_page(), 3);
+    app.set_display_waking(false);
+    tap(350., 425.);
+    assert!(app.get_display_locked(), "a tap is not an unlock gesture");
+    swipe(422., 398.);
+    assert!(app.get_display_locked(), "short swipes settle back");
+    render(300);
+    swipe(422., 301.);
+    assert!(
+        !app.get_display_locked(),
+        "a full upward swipe unlocks after waking"
+    );
+    let exiting = render(0);
+    assert_ne!(exiting, render(300), "the lock screen animates out");
+
+    tap(32., 425.);
+    tap(554., 131.);
+    render(0);
+    render(300);
+    tap(555., 266.);
+    render(0);
+    render(300);
+    for _ in 0..2 {
+        for digit in ["0", "1", "2", "3"] {
+            press_key(digit.into());
+        }
+        press_key(Key::Return.into());
+    }
+    app.set_power_details_open(false);
+    assert!(app.get_display_pin_enabled());
+    let saved = config::read_settings(&settings_path).unwrap();
+    assert_eq!(saved["touch_display_timeout"], 300);
+    assert_eq!(saved["touch_dev_page"], true);
+    assert!(saved["touch_display_pin"]["hash"].is_array());
+    assert!(saved["touch_display_pin"]["salt"].is_array());
+    assert!(!saved.to_string().contains("0123"));
+
+    app.invoke_lock_display();
+    render(0);
+    let empty_lock = render(300);
+    notifications::apply(
+        &app,
+        &mut Store::default(),
+        "notify_interaction_queue",
+        &json!({"queue": [{"name": "Live interaction", "uuid": "test-item", "state": "active"}]}),
+    );
+    let live_lock = render(0);
+    assert!(
+        empty_lock
+            .as_chunks::<700>()
+            .0
+            .iter()
+            .zip(live_lock.as_chunks::<700>().0)
+            .any(|(before, after)| before[335..] != after[335..]),
+        "a backend interaction must update the visible queue on the lock screen"
+    );
+    app.invoke_display_power_key();
+    assert!(!app.get_power_menu_open());
+
+    swipe(422., 300.);
+    assert!(app.get_display_locked(), "a swipe shows the PIN pad");
+    render(0);
+    render(300);
+    tap(350., 310.);
+    for key in ["1", "2", "8"] {
+        press_key(key.into());
+    }
+    press_key(Key::Backspace.into());
+    press_key("3".into());
+    press_key(Key::Return.into());
+    assert!(
+        !app.get_display_locked(),
+        "the keypad accepts the correct PIN"
+    );
+
+    app.invoke_lock_display();
+    render(300);
+    app.invoke_unlock_display("9999".into());
+    assert!(app.get_display_locked());
+    assert!(app.get_display_pin_retry() > 0);
+    app.invoke_unlock_display("0123".into());
+    assert!(
+        app.get_display_locked(),
+        "retry delay blocks immediate guesses"
+    );
+
+    let reopened = App::new().unwrap();
+    let _reopened_display = display::install(&reopened, settings_path.clone());
+    assert!(
+        reopened.get_display_locked(),
+        "the saved PIN locks the kiosk on startup"
+    );
+    reopened.invoke_unlock_display("0123".into());
+    assert!(
+        !reopened.get_display_locked(),
+        "the saved PIN still works after restart"
+    );
+
+    std::fs::remove_file(settings_path).unwrap();
 }

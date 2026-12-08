@@ -1,6 +1,6 @@
-// System page widgets: usage rings, progress bars, language picker, speed metrics.
+// System page widgets: usage rings, progress bars, speed metrics.
 import { Theme } from "../theme.slint";
-import { GlassCard, Md3Card } from "common.slint";
+import { GlassCard } from "common.slint";
 
 export component SystemHeading inherits Text {
     color: Theme.text;
@@ -98,58 +98,6 @@ export component SystemProgress inherits VerticalLayout {
             width: parent.width * root.value / 100;
             border-radius: 3px;
             background: Theme.primary;
-        }
-    }
-}
-
-export component SystemLanguage inherits Rectangle {
-    in property <string> language;
-    in property <string> english;
-    in property <string> german;
-    callback selected(string);
-    height: 44px;
-    border-radius: 22px;
-    border-width: 1px;
-    border-color: Theme.muted;
-    background: Theme.elevated;
-    HorizontalLayout {
-        padding-left: 14px;
-        padding-right: 14px;
-        Text {
-            text: root.language == "de" ? root.german : root.english;
-            color: Theme.text; vertical-alignment: center; font-size: 13px; horizontal-stretch: 1;
-        }
-        Text { text: "▼"; color: Theme.muted; font-size: 11px; vertical-alignment: center; }
-    }
-    accessible-role: combobox;
-    accessible-value: root.language == "de" ? root.german : root.english;
-    accessible-action-expand => { choices.show(); }
-    TouchArea { clicked => { choices.show(); } }
-    choices := PopupWindow {
-        x: 0px;
-        y: -96px;
-        width: root.width;
-        height: 92px;
-        close-policy: close-on-click-outside;
-        Md3Card {
-            border-radius: 12px;
-            border-width: 1px;
-            border-color: Theme.raised;
-            VerticalLayout {
-                padding: 4px;
-                for option in [{code: "en", label: root.english}, {code: "de", label: root.german}] : Rectangle {
-                    background: option.code == root.language || option-hit.has-hover ? Theme.elevated : transparent;
-                    Text {
-                        x: 10px;
-                        width: parent.width - 20px;
-                        text: option.label;
-                        color: Theme.text;
-                        vertical-alignment: center;
-                        font-size: 13px;
-                    }
-                    option-hit := TouchArea { clicked => { choices.close(); root.selected(option.code); } }
-                }
-            }
         }
     }
 }

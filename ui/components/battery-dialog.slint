@@ -1,6 +1,7 @@
 import { Theme } from "../theme.slint";
 import { BatteryDetails } from "../types.slint";
-import { DialogScrim, Md3Button, PillButton, Scroller } from "common.slint";
+import { DialogScrim, Md3Button, PillButton } from "common.slint";
+import { DisplaySettings } from "display-settings.slint";
 
 export component BatteryDialog inherits DialogScrim {
     in property <int> percent: -1;
@@ -11,9 +12,19 @@ export component BatteryDialog inherits DialogScrim {
     in property <bool> profile-busy;
     in property <bool> profile-failed;
     in property <string> profile-error;
+    in-out property <bool> show-display;
+    in property <bool> sleep-available;
+    in property <int> timeout;
+    in property <bool> pin-enabled;
+    in property <bool> save-error;
     callback close();
     callback choose-profile(string);
+    callback choose-timeout(int);
+    callback save-pin(string);
+    pure callback erase-digit(string) -> string;
     pure callback loc(string) -> string;
+    property <bool> editing-pin;
+    changed show-display => { if !root.show-display { root.editing-pin = false; } }
 
     pure function state-label() -> string {
         return root.loc(root.battery.state == 1 ? "battery_charging"
@@ -40,8 +51,11 @@ export component BatteryDialog inherits DialogScrim {
     Rectangle {
         opacity: root.progress;
         transform-scale: 0.94 + 0.06 * root.progress;
-        width: min(parent.width - 40px, 520px);
-        height: min(parent.height - 24px, root.percent >= 0 ? 420px : 265px);
+        width: min(parent.width - 40px, 590px);
+        height: min(parent.height - 24px, root.show-display
+            ? (root.editing-pin ? 420px : 316px)
+            : (root.percent >= 0 ? 420px : 265px));
+        animate height { duration: 180ms; easing: ease-out; }
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         border-radius: 22px;
@@ -50,135 +64,178 @@ export component BatteryDialog inherits DialogScrim {
         VerticalLayout {
             padding: 18px;
             spacing: 12px;
-            Text { text: root.loc("battery_and_power"); font-size: 22px; font-weight: 600; color: Theme.text; }
-            Scroller {
-                VerticalLayout {
-                    alignment: start;
+            if !root.editing-pin : HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: root.loc(root.show-display ? "display_settings" : "battery_and_power");
+                    color: Theme.text;
+                    font-size: 22px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+                PillButton {
+                    height: 44px;
+                    label: root.loc(root.show-display ? "energy_overview" : "display_settings");
+                    clicked => { root.show-display = !root.show-display; }
+                }
+            }
+            if root.show-display : DisplaySettings {
+                horizontal-stretch: 1;
+                vertical-stretch: 1;
+                sleep-available: root.sleep-available;
+                timeout: root.timeout;
+                pin-enabled: root.pin-enabled;
+                save-error: root.save-error;
+                editing-pin <=> root.editing-pin;
+                choose-timeout(seconds) => { root.choose-timeout(seconds); }
+                save-pin(code) => { root.save-pin(code); }
+                erase-digit(value) => { return root.erase-digit(value); }
+                loc(key) => { return root.loc(key); }
+            }
+            if root.show-display && root.save-error : Text {
+                text: root.loc("display_settings_save_failed");
+                color: Theme.error;
+                font-size: 12px;
+            }
+            if !root.show-display : VerticalLayout {
+                alignment: start;
+                vertical-stretch: 1;
+                spacing: 8px;
+                if root.percent < 0 : Text {
+                    text: root.loc("battery_unavailable");
+                    color: Theme.muted;
+                    font-size: 13px;
+                }
+                if root.percent >= 0 : HorizontalLayout {
+                    height: 78px;
                     spacing: 12px;
-                    if root.percent < 0 : Text {
-                        text: root.loc("battery_unavailable");
-                        color: Theme.muted;
-                        font-size: 13px;
-                    }
-                    if root.percent >= 0 : HorizontalLayout {
-                        spacing: 12px;
-                        VerticalLayout {
-                            alignment: start;
-                            horizontal-stretch: 1;
-                            Text { text: root.percent + "%"; font-size: 32px; font-weight: 600; color: Theme.text; }
-                            Text { text: root.state-label(); font-size: 13px; color: Theme.muted; }
-                            Text {
-                                text: root.loc("battery_health") + " · "
-                                    + (root.battery.health < 0 ? "—" : root.battery.health + "%");
-                                font-size: 13px;
-                                color: Theme.text;
-                            }
-                        }
-                        VerticalLayout {
-                            alignment: center;
-                            horizontal-stretch: 1;
-                            spacing: 5px;
-                            Text {
-                                text: root.loc(root.battery.state == 1 ? "battery_time_to_full" : "battery_time_remaining")
-                                    + " · " + root.estimate();
-                                color: Theme.text;
-                                font-size: 13px;
-                            }
-                            Text {
-                                text: root.loc("battery_power") + " · "
-                                    + (root.battery.watts < 0 ? "—" : round(root.battery.watts * 10) / 10 + " W");
-                                color: Theme.muted;
-                                font-size: 13px;
-                            }
-                            Text {
-                                text: root.loc("battery_full_capacity") + " · " + root.capacity-label(root.battery.full-capacity);
-                                color: Theme.muted;
-                                font-size: 13px;
-                            }
-                            Text {
-                                text: root.loc("battery_design_capacity") + " · " + root.capacity-label(root.battery.design-capacity);
-                                color: Theme.muted;
-                                font-size: 13px;
-                            }
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        Text { text: root.percent + "%"; font-size: 30px; font-weight: 600; color: Theme.text; }
+                        Text { text: root.state-label(); font-size: 13px; color: Theme.muted; }
+                        Text {
+                            text: root.loc("battery_health") + " · "
+                                + (root.battery.health < 0 ? "—" : root.battery.health + "%");
+                            font-size: 13px;
+                            color: Theme.text;
                         }
                     }
-                    if root.percent >= 0 : VerticalLayout {
-                        spacing: 6px;
-                        Text { text: root.loc("battery_history"); font-size: 15px; color: Theme.text; }
-                        if root.history.length == 0 : Text {
-                            text: root.loc("battery_history_unavailable");
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        spacing: 3px;
+                        Text {
+                            text: root.loc(root.battery.state == 1 ? "battery_time_to_full" : "battery_time_remaining")
+                                + " · " + root.estimate();
+                            color: Theme.text;
+                            font-size: 13px;
+                        }
+                        Text {
+                            text: root.loc("battery_power") + " · "
+                                + (root.battery.watts < 0 ? "—" : round(root.battery.watts * 10) / 10 + " W");
                             color: Theme.muted;
-                            font-size: 12px;
+                            font-size: 13px;
                         }
-                        if root.history.length > 0 : VerticalLayout {
-                            spacing: 4px;
-                            HorizontalLayout {
-                                spacing: 8px;
-                                height: 84px;
-                                VerticalLayout {
-                                    Text { text: "100%"; color: Theme.muted; font-size: 10px; }
-                                    Rectangle { vertical-stretch: 1; }
-                                    Text { text: "0%"; color: Theme.muted; font-size: 10px; }
-                                }
-                                Rectangle {
-                                    horizontal-stretch: 1;
-                                    border-radius: 6px;
-                                    background: Theme.background;
-                                    HorizontalLayout {
-                                        padding: 4px;
-                                        spacing: 3px;
-                                        for charge in root.history : Rectangle {
-                                            horizontal-stretch: 1;
-                                            if charge >= 0 : Rectangle {
-                                                y: parent.height - self.height;
-                                                height: max(1px, parent.height * charge / 100);
-                                                border-radius: 2px;
-                                                background: Theme.primary;
-                                            }
+                        Text {
+                            text: root.loc("battery_full_capacity") + " · " + root.capacity-label(root.battery.full-capacity);
+                            color: Theme.muted;
+                            font-size: 13px;
+                        }
+                        Text {
+                            text: root.loc("battery_design_capacity") + " · " + root.capacity-label(root.battery.design-capacity);
+                            color: Theme.muted;
+                            font-size: 13px;
+                        }
+                    }
+                }
+                if root.percent >= 0 : VerticalLayout {
+                    spacing: 4px;
+                    Text { text: root.loc("battery_history"); font-size: 15px; color: Theme.text; }
+                    if root.history.length == 0 : Text {
+                        text: root.loc("battery_history_unavailable");
+                        color: Theme.muted;
+                        font-size: 12px;
+                    }
+                    if root.history.length > 0 : VerticalLayout {
+                        spacing: 3px;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            height: 72px;
+                            VerticalLayout {
+                                Text { text: "100%"; font-size: 10px; color: Theme.muted; }
+                                Rectangle { vertical-stretch: 1; }
+                                Text { text: "0%"; font-size: 10px; color: Theme.muted; }
+                            }
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                border-radius: 6px;
+                                background: Theme.background;
+                                HorizontalLayout {
+                                    padding: 4px;
+                                    spacing: 3px;
+                                    for charge in root.history : Rectangle {
+                                        horizontal-stretch: 1;
+                                        if charge >= 0 : Rectangle {
+                                            y: parent.height - self.height;
+                                            height: max(1px, parent.height * charge / 100);
+                                            border-radius: 2px;
+                                            background: Theme.primary;
                                         }
                                     }
                                 }
                             }
-                            HorizontalLayout {
-                                Text { text: root.loc("battery_history_start"); color: Theme.muted; font-size: 10px; }
-                                Rectangle { horizontal-stretch: 1; }
-                                Text { text: root.loc("battery_history_now"); color: Theme.muted; font-size: 10px; }
-                            }
                         }
-                    }
-                    VerticalLayout {
-                        spacing: 8px;
-                        Text { text: root.loc("power_profiles"); font-size: 15px; color: Theme.text; }
-                        if root.profiles.length == 0 : Text {
-                            text: root.loc("power_profiles_unavailable");
-                            font-size: 12px;
-                            color: Theme.muted;
-                        }
-                        if root.profiles.length > 0 : HorizontalLayout {
-                            spacing: 8px;
-                            alignment: start;
-                            for profile in root.profiles : Md3Button {
-                                accessible-role: button;
-                                accessible-label: self.label;
-                                accessible-action-default => { if self.enabled { root.choose-profile(profile); } }
-                                label: root.loc("power_profile_" + profile);
-                                filled: profile == root.active-profile;
-                                enabled: !root.profile-busy;
-                                clicked => { root.choose-profile(profile); }
-                            }
-                        }
-                        if root.profile-busy || root.profile-failed : Text {
-                            text: root.profile-busy ? root.loc("power_profile_changing")
-                                : root.loc("power_profile_change_failed") + (root.profile-error == "" ? "" : "\n" + root.profile-error);
-                            color: root.profile-failed ? Theme.error : Theme.muted;
-                            font-size: 12px;
-                            wrap: word-wrap;
+                        HorizontalLayout {
+                            Text { text: root.loc("battery_history_start"); font-size: 10px; color: Theme.muted; }
+                            Rectangle { horizontal-stretch: 1; }
+                            Text { text: root.loc("battery_history_now"); font-size: 10px; color: Theme.muted; }
                         }
                     }
                 }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Text {
+                        text: root.loc("power_profiles");
+                        font-size: 15px;
+                        color: Theme.text;
+                        vertical-alignment: center;
+                    }
+                    if root.profiles.length == 0 : Text {
+                        text: root.loc("power_profiles_unavailable");
+                        font-size: 12px;
+                        color: Theme.muted;
+                        vertical-alignment: center;
+                    }
+                    for profile in root.profiles : Md3Button {
+                        height: 44px;
+                        accessible-role: button;
+                        accessible-label: self.label;
+                        accessible-action-default => { if self.enabled { root.choose-profile(profile); } }
+                        label: root.loc("power_profile_" + profile);
+                        filled: profile == root.active-profile;
+                        enabled: !root.profile-busy;
+                        clicked => { root.choose-profile(profile); }
+                    }
+                }
+                if root.profile-busy || root.profile-failed : Text {
+                    text: root.profile-busy ? root.loc("power_profile_changing")
+                        : root.loc("power_profile_change_failed") + (root.profile-error == "" ? "" : " · " + root.profile-error);
+                    color: root.profile-failed ? Theme.error : Theme.muted;
+                    font-size: 12px;
+                    overflow: elide;
+                }
             }
             HorizontalLayout {
-                alignment: end;
+                spacing: 8px;
+                if root.editing-pin : PillButton {
+                    label: root.loc("display_settings");
+                    clicked => { root.editing-pin = false; }
+                }
+                Rectangle { horizontal-stretch: 1; }
                 PillButton { label: root.loc("close"); clicked => { root.close(); } }
             }
         }

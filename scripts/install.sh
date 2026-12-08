@@ -110,7 +110,6 @@ install_packages() {
     libgl1-mesa-dri \
     libegl-mesa0 \
     libgles2 \
-    swayidle \
     wtype \
     python3
 

@@ -4844,16 +4844,21 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 name = "streambot-touch"
 version = "0.0.23"
 dependencies = [
+ "chrono",
  "futures-util",
  "image",
  "qrcode",
  "reqwest",
+ "ring",
  "rustix 1.1.6",
  "serde_json",
  "slint",
  "slint-build",
  "tokio",
  "tokio-tungstenite",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-protocols-wlr",
  "zbus 6.3.0",
 ]
 

@@ -8,6 +8,7 @@ mod channel_points;
 mod config;
 mod dashboard_editor;
 mod diagnostics;
+mod display;
 mod drawer;
 mod i18n;
 #[cfg(test)]
@@ -48,6 +49,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     ui_handlers::install(&ui, command_tx);
     power::install(&ui, rt.handle());
+    let _display = display::install(&ui, settings_path.clone());
 
     let (music_visible_tx, music_visible) = watch::channel(ui.get_music_visible());
     ui.on_music_visible_changed(move |visible| {
@@ -62,7 +64,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let window = ui.as_weak();
         rt.spawn(async move {
             while power_key.recv().await.is_some() {
-                ui_bridge::ui_event(&window, |app| app.set_power_menu_open(true));
+                ui_bridge::ui_event(&window, |app| app.invoke_display_power_key());
             }
         });
     }

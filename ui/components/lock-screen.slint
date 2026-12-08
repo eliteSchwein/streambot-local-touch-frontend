@@ -1,0 +1,360 @@
+import { Theme } from "../theme.slint";
+import { InteractionEntry } from "../types.slint";
+import { DrawerTitle, GlassCard, Md3Button } from "common.slint";
+import { DashboardInteractionsCard } from "dashboard.slint";
+
+component PinKey inherits Rectangle {
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <bool> submit-key;
+    callback clicked();
+
+    height: 46px;
+    horizontal-stretch: 1;
+    min-width: 0px;
+    preferred-width: 0px;
+    border-radius: 12px;
+    background: !root.enabled ? Theme.background
+        : root.submit-key ? (key-hit.pressed ? Theme.primary.darker(0.15) : Theme.primary)
+        : key-hit.pressed ? Theme.raised : Theme.elevated;
+    animate background { duration: 130ms; }
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+
+    Text {
+        text: root.label;
+        color: !root.enabled ? Theme.outline : root.submit-key ? Theme.on-primary : Theme.text;
+        font-size: root.label.character-count == 1 ? max(21px, root.height * 0.44) : max(13px, root.height * 0.24);
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    key-hit := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
+}
+
+export component PinPad inherits Rectangle {
+    in property <bool> enabled: true;
+    in property <string> prompt;
+    in property <length> prompt-size: 13px;
+    in property <length> key-height: 46px;
+    in property <string> submit-label: root.loc("display_pin_ok");
+    callback submitted(string);
+    callback cancelled();
+    pure callback erase-digit(string) -> string;
+    pure callback loc(string) -> string;
+    property <string> digits: "";
+    height: 83px + 4 * root.key-height;
+
+    function clear() { root.digits = ""; }
+    function submit() {
+        if root.enabled && root.digits.character-count >= 4 {
+            let code = root.digits;
+            root.clear();
+            root.submitted(code);
+        }
+    }
+
+    function key(text: string) {
+        if !root.enabled { return; }
+        if text == Key.Backspace {
+            root.digits = root.erase-digit(root.digits);
+        } else if text == Key.Return {
+            root.submit();
+        } else if text.character-count == 1 && text.is-float() && root.digits.character-count < 8 {
+            root.digits += text;
+        }
+    }
+
+    init => { pin-keys.focus(); }
+    pin-keys := FocusScope {
+        width: 0px;
+        height: 0px;
+        key-pressed(event) => {
+            if !event.repeat && !event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta {
+                if event.text == Key.Escape { root.cancelled(); }
+                else { root.key(event.text); }
+            }
+            return accept;
+        }
+    }
+
+    VerticalLayout {
+        spacing: 6px;
+        Text {
+            height: 28px;
+            text: root.prompt;
+            color: root.enabled ? Theme.muted : Theme.error;
+            font-size: root.prompt-size;
+            font-weight: root.prompt-size > 13px ? 600 : 400;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            wrap: word-wrap;
+        }
+
+        HorizontalLayout {
+            height: 25px;
+            spacing: 10px;
+            alignment: center;
+            for index in max(4, root.digits.character-count) : Rectangle {
+                width: 9px;
+                height: 9px;
+                cross-axis-self-alignment: center;
+                border-radius: 5px;
+                border-width: 1px;
+                border-color: index < root.digits.character-count ? Theme.primary : Theme.outline;
+                background: index < root.digits.character-count ? Theme.primary : transparent;
+                animate background { duration: 100ms; }
+            }
+        }
+
+        for row in [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"]] : HorizontalLayout {
+            spacing: 6px;
+            for digit in row : PinKey {
+                height: root.key-height;
+                label: digit;
+                enabled: root.enabled;
+                clicked => { root.key(digit); }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 6px;
+            PinKey { height: root.key-height; label: root.loc("display_erase"); enabled: root.enabled && root.digits != ""; clicked => { root.key(Key.Backspace); } }
+            PinKey { height: root.key-height; label: "0"; enabled: root.enabled; clicked => { root.key("0"); } }
+            PinKey { height: root.key-height; label: root.submit-label; submit-key: true; enabled: root.enabled && root.digits.character-count >= 4; clicked => { root.submit(); } }
+        }
+    }
+}
+
+export component LockScreen inherits Rectangle {
+    in property <bool> active;
+    in property <image> wallpaper;
+    in property <string> time;
+    in property <string> date;
+    in property <bool> asleep;
+    in property <bool> waking;
+    in property <bool> sleep-error;
+    in property <bool> pin-enabled;
+    in property <string> retry-label;
+    in property <[InteractionEntry]> interactions;
+    in property <bool> connected;
+    callback unlock(string);
+    pure callback erase-digit(string) -> string;
+    pure callback loc(string) -> string;
+
+    property <bool> pin-open;
+    property <length> pin-key-height: clamp((root.height - 190px) / 4, 56px, 86px);
+    property <length> swipe-distance: swipe.swiping ? max(0px, swipe.pressed-position.y - swipe.current-position.y) : 0px;
+    property <length> swipe-threshold: clamp(root.height * 0.17, 58px, 112px);
+    property <float> exposure: root.active && !root.asleep ? 1 : 0;
+    property <float> pin-progress: root.pin-open ? 1 : 0;
+    property <float> gesture-progress: clamp(root.swipe-distance / root.swipe-threshold, 0, 1);
+    property <length> drag-offset: min(root.swipe-distance * 0.66, 120px);
+    property <bool> can-swipe: root.active && !root.asleep && !root.waking && !root.pin-open;
+    animate exposure, pin-progress { duration: 260ms; easing: ease-out; }
+    animate drag-offset, gesture-progress { duration: swipe.swiping ? 0ms : 170ms; easing: ease-out; }
+
+    visible: root.active || root.exposure > 0.001;
+    clip: true;
+    init => { if root.active { keys.focus(); } }
+    changed active => {
+        if root.active {
+            root.pin-open = false;
+            keys.focus();
+        }
+    }
+    changed pin-open => { if !root.pin-open && root.active { keys.focus(); } }
+    changed asleep => {
+        if root.asleep { root.pin-open = false; }
+    }
+
+    function start-unlock() {
+        if !root.can-swipe { return; }
+        if root.pin-enabled { root.pin-open = true; }
+        else { root.unlock(""); }
+    }
+
+    keys := FocusScope {
+        width: 0px;
+        height: 0px;
+        key-pressed(event) => {
+            if root.can-swipe && !event.repeat && !event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta {
+                if event.text == Key.Return || event.text == Key.UpArrow || event.text == " " {
+                    root.start-unlock();
+                }
+            }
+            return accept;
+        }
+    }
+
+    Rectangle {
+        opacity: root.exposure;
+        background: @linear-gradient(155deg, Theme.primary-container 0%, Theme.background 62%, #101117 100%);
+        Image {
+            source: root.wallpaper;
+            width: parent.width;
+            height: parent.height;
+            image-fit: cover;
+            opacity: 0.58;
+        }
+        Rectangle {
+            background: @linear-gradient(180deg, #0d1119a3 0%, #10131d66 52%, #0c0f16eb 100%);
+        }
+    }
+
+    TouchArea {}
+    swipe := SwipeGestureHandler {
+        width: parent.width;
+        height: parent.height;
+        enabled: root.can-swipe;
+        handle-swipe-up: true;
+        swiped => {
+            let up = self.pressed-position.y - self.current-position.y;
+            let across = abs(self.pressed-position.x - self.current-position.x);
+            if up >= root.swipe-threshold && up >= across {
+                root.start-unlock();
+            }
+        }
+    }
+
+    Rectangle {
+        y: (1 - root.exposure) * (root.active ? 24px : -96px)
+            - root.pin-progress * 70px - root.drag-offset;
+        width: parent.width;
+        height: parent.height;
+        opacity: root.exposure * (1 - root.pin-progress) * (1 - 0.28 * root.gesture-progress);
+        visible: root.exposure > 0.001 && root.pin-progress < 0.999;
+
+        VerticalLayout {
+            padding-top: clamp(root.height * 0.045, 18px, 34px);
+            padding-bottom: 16px;
+            spacing: 6px;
+            Text {
+                text: root.time;
+                font-size: clamp(root.height * 0.176, 62px, 108px);
+                font-weight: 300;
+                color: #f3f5fc;
+                horizontal-alignment: center;
+            }
+            Text {
+                text: root.date;
+                color: #e2e7f2;
+                font-size: 17px;
+                horizontal-alignment: center;
+            }
+            if root.sleep-error : Text {
+                text: root.loc("display_sleep_failed");
+                font-size: 12px;
+                color: Theme.error;
+                horizontal-alignment: center;
+            }
+            Rectangle { height: 7px; }
+
+            HorizontalLayout {
+                alignment: center;
+                vertical-stretch: 1;
+                GlassCard {
+                    width: min(root.width - 44px, 560px);
+                    min-height: 96px;
+                    max-height: 248px;
+                    border-radius: 20px;
+                    border-color: Theme.outline-variant.with-alpha(0.7);
+                    tint-opacity: 0.91;
+                    clip: true;
+                    VerticalLayout {
+                        padding: 14px;
+                        spacing: 8px;
+                        DrawerTitle {
+                            height: 23px;
+                            text: root.loc("interactions");
+                            font-size: 16px;
+                            vertical-alignment: center;
+                        }
+                        DashboardInteractionsCard {
+                            items: root.interactions;
+                            read-only: true;
+                            border-width: 0px;
+                            background: transparent;
+                            empty-label: root.loc(root.connected ? "no_interactions" : "display_interactions_offline");
+                            loc(key) => { return root.loc(key); }
+                        }
+                    }
+                }
+            }
+
+            Rectangle { height: 5px; }
+            Rectangle {
+                height: 54px;
+                accessible-role: button;
+                accessible-label: root.loc("display_unlock");
+                accessible-action-default => { root.start-unlock(); }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 5px;
+                    Rectangle {
+                        height: 25px;
+                        Path {
+                            width: 25px;
+                            height: 18px;
+                            x: (parent.width - self.width) / 2;
+                            y: 7px - (root.can-swipe && !swipe.swiping
+                                ? 3.5px * (1 - cos(360deg * mod(animation-tick(), 1500ms) / 1500ms))
+                                : 0px);
+                            viewbox-width: 25;
+                            viewbox-height: 18;
+                            commands: "M5 11 L12.5 4 L20 11";
+                            fill: transparent;
+                            stroke: #f3f5fc;
+                            stroke-width: 2px;
+                        }
+                    }
+                    Text {
+                        text: root.loc(root.pin-enabled ? "display_swipe_pin" : "display_swipe_unlock");
+                        font-size: 15px;
+                        font-weight: 500;
+                        color: #f3f5fc;
+                        horizontal-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+
+    if root.pin-open && !root.asleep : Rectangle {
+        opacity: root.exposure * root.pin-progress;
+        TouchArea {}
+        GlassCard {
+            width: min(parent.width - 40px, 520px);
+            height: 158px + 4 * root.pin-key-height;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2 + (1 - root.pin-progress) * 32px;
+            tint-opacity: 0.94;
+            border-radius: 22px;
+            VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+                alignment: center;
+                PinPad {
+                    key-height: root.pin-key-height;
+                    enabled: root.active && !root.waking && root.retry-label == "";
+                    prompt: root.retry-label != "" ? root.retry-label : root.loc("display_enter_pin");
+                    prompt-size: root.retry-label == "" ? 19px : 13px;
+                    submit-label: root.loc("display_unlock");
+                    erase-digit(value) => { return root.erase-digit(value); }
+                    cancelled => { root.pin-open = false; }
+                    submitted(code) => { root.unlock(code); }
+                    loc(key) => { return root.loc(key); }
+                }
+                HorizontalLayout {
+                    alignment: center;
+                    Md3Button { height: 42px; min-width: 104px; label: root.loc("cancel"); clicked => { root.pin-open = false; } }
+                }
+            }
+        }
+    }
+
+    if root.active && root.asleep : Rectangle { background: black; }
+    if root.asleep || root.waking || !root.active : TouchArea {}
+}

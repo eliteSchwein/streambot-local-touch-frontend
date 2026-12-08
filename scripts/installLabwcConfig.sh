@@ -45,10 +45,7 @@ rm -rf "$HOME/.local/share/streambot-touch-squeekboard-home"
 cat > "$HOME/.config/labwc/autostart" <<EOF_AUTOSTART
 #!/bin/sh
 
-# Hide/warp the pointer shortly after startup and again after inactivity.
-swayidle -w \\
-  timeout 2 "sh -c 'wtype -M alt -M logo -k h -m logo -m alt'" &
-
+# Hide the pointer at startup. Repeated synthetic keystrokes reset Wayland idle timers.
 sh -c 'sleep 0.25; wtype -M alt -M logo -k h -m logo -m alt' &
 
 # Grab the real Linux KEY_POWER input device directly. This mirrors the
