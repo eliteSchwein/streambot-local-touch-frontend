@@ -239,16 +239,25 @@ pub(crate) fn install(ui: &App, port: u16) -> Timer {
         }
     });
     let weak = ui.as_weak();
+    let visibility_tx = tx.clone();
+    ui.on_network_visibility(move |visible| {
+        if visible {
+            if let Some(app) = weak.upgrade() {
+                request_refresh(&app, &visibility_tx);
+            }
+        } else {
+            let _ = visibility_tx.send(Request::Close);
+        }
+    });
+
+    let weak = ui.as_weak();
     let bluetooth = crate::bluetooth::start(ui.as_weak());
     let bluetooth_visibility = bluetooth.clone();
-    let visibility_tx = tx.clone();
-    ui.on_drawer_visibility(move |open| {
+    ui.on_bluetooth_visibility(move |visible| {
         if let Some(app) = weak.upgrade() {
-            if open {
-                request_refresh(&app, &visibility_tx);
+            if visible {
                 crate::bluetooth::request_refresh(&app, &bluetooth_visibility);
             } else {
-                let _ = visibility_tx.send(Request::Close);
                 let _ = bluetooth_visibility.send(crate::bluetooth::Request::Close);
                 app.set_bluetooth_scanning(false);
             }
@@ -281,9 +290,13 @@ pub(crate) fn install(ui: &App, port: u16) -> Timer {
     let timer = Timer::default();
     let weak = ui.as_weak();
     timer.start(TimerMode::Repeated, Duration::from_secs(3), move || {
-        if let Some(app) = weak.upgrade().filter(|app| app.get_network_drawer_open()) {
-            request_refresh(&app, &tx);
-            crate::bluetooth::request_refresh(&app, &bluetooth);
+        if let Some(app) = weak.upgrade() {
+            if app.get_network_controls_visible() {
+                request_refresh(&app, &tx);
+            }
+            if app.get_bluetooth_controls_visible() {
+                crate::bluetooth::request_refresh(&app, &bluetooth);
+            }
         }
     });
     timer

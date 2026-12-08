@@ -1,7 +1,8 @@
 import { Theme } from "../theme.slint";
 import { SystemMetric, SystemStats, SystemStorage, UpdateEntry } from "../types.slint";
-import { DrawerEmpty, DrawerTitle, GlassCard, Md3Button, Scroller, SelectMenu } from "../components/common.slint";
+import { DrawerEmpty, GlassCard, Md3Button, Scroller } from "../components/common.slint";
 import { SystemDetail, SystemHeading, SystemProgress, SystemRing } from "../components/system.slint";
+import { SpeedtestCard } from "../components/speedtest.slint";
 
 export component SystemPage inherits HorizontalLayout {
     in property <SystemStats> system-stats;
@@ -10,11 +11,18 @@ export component SystemPage inherits HorizontalLayout {
     in property <bool> updates-checking;
     in property <bool> updates-running;
     in property <bool> backend-update-running;
-    in property <string> language;
     in property <string> updating-manager;
     in property <[UpdateEntry]> updates;
+    in property <string> connection;
+    in property <string> speedtest-stage;
+    in property <string> speedtest-ping;
+    in property <string> speedtest-download;
+    in property <string> speedtest-upload;
+    in property <string> speedtest-error;
+    in property <bool> speedtest-starting;
+    in property <bool> speedtest-running;
     pure callback fill-text(string, string, string) -> string;
-    callback choose-language(string);
+    callback speedtest-start();
     callback update-refresh();
     callback run-update(string);
     callback update-all();
@@ -131,6 +139,7 @@ export component SystemPage inherits HorizontalLayout {
             vertical-stretch: 1;
             VerticalLayout {
                 padding: 12px;
+                padding-top: 4px;
                 spacing: 6px;
                 HorizontalLayout {
                     spacing: 8px;
@@ -249,21 +258,17 @@ export component SystemPage inherits HorizontalLayout {
                 }
             }
         }
-        GlassCard {
-            height: 118px;
-            VerticalLayout {
-                padding: 14px;
-                spacing: 8px;
-                alignment: start;
-                DrawerTitle { text: root.loc("language"); }
-                SelectMenu {
-                    options: [root.loc("english"), root.loc("german")];
-                    current-index: root.language == "de" ? 1 : 0;
-                    label: root.loc("language");
-                    opens-above: true;
-                    selected(index) => { root.choose-language(index == 1 ? "de" : "en"); }
-                }
-            }
+        SpeedtestCard {
+            connection: root.connection;
+            stage: root.speedtest-stage;
+            ping: root.speedtest-ping;
+            download: root.speedtest-download;
+            upload: root.speedtest-upload;
+            error: root.speedtest-error;
+            starting: root.speedtest-starting;
+            running: root.speedtest-running;
+            start => { root.speedtest-start(); }
+            loc(key) => { return root.loc(key); }
         }
     }
 }

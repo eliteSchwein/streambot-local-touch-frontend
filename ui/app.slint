@@ -4,10 +4,11 @@ import { DashboardPage, DashboardFeedback } from "pages/dashboard.slint";
 import { AudioPage } from "pages/audio.slint";
 import { ControlsPage } from "pages/controls.slint";
 import { SystemPage } from "pages/system.slint";
-import { SpeedtestPage } from "pages/speedtest.slint";
+import { SettingsPage } from "pages/settings.slint";
 import { DevPage } from "pages/dev.slint";
 import { ConnectionOverlay, BottomNavigation } from "components/navigation.slint";
 import { NetworkDrawer, WifiPasswordDialog } from "components/network-drawer.slint";
+import { BluetoothPane, NetworkErrorBanner, NetworkPane, SavedWifiDialog } from "components/connectivity.slint";
 import { AudioRoutingDialog, VolumeOsd } from "components/audio-overlays.slint";
 import { DashboardPicker } from "components/dashboard-picker.slint";
 import { TouchKeyboard } from "components/touch-keyboard.slint";
@@ -93,7 +94,6 @@ export component App inherits Window {
     in property <int> display-pin-retry;
     in property <string> display-time;
     in property <string> display-date;
-    in-out property <bool> display-settings-open;
     in-out property <bool> display-settings-error;
     callback lock-display();
     callback unlock-display(string);
@@ -117,7 +117,6 @@ export component App inherits Window {
     }
     changed power-details-open => {
         if !root.power-details-open {
-            root.display-settings-open = false;
             root.display-settings-error = false;
         }
         root.power-details-visibility(root.power-details-open);
@@ -138,7 +137,13 @@ export component App inherits Window {
     in-out property <bool> touch-keyboard-open: false;
     in-out property <bool> touch-keyboard-shift: false;
     in-out property <bool> touch-keyboard-symbols: false;
-    callback drawer-visibility(bool);
+    in-out property <string> settings-section: "language";
+    in-out property <string> settings-search: "";
+    property <bool> saved-wifi-open;
+    out property <bool> network-controls-visible: !root.display-locked && (root.network-drawer-open || root.page == 4);
+    out property <bool> bluetooth-controls-visible: !root.display-locked && (root.network-drawer-open || root.page == 4);
+    callback network-visibility(bool);
+    callback bluetooth-visibility(bool);
     callback drawer-command(string,string,string);
     in-out property <bool> drawer-busy;
     in-out property <bool> drawer-refreshing;
@@ -153,9 +158,25 @@ export component App inherits Window {
     in-out property <string> wifi-password;
     changed network-drawer-open => {
         if !root.network-drawer-open {
-            if root.wifi-target != "" { root.close-wifi-password(); }
+            root.close-network-dialogs();
         }
-        root.drawer-visibility(root.network-drawer-open);
+    }
+    changed network-controls-visible => {
+        if !root.network-controls-visible { root.close-network-dialogs(); }
+        root.network-visibility(root.network-controls-visible);
+    }
+    changed bluetooth-controls-visible => {
+        root.bluetooth-visibility(root.bluetooth-controls-visible);
+    }
+    function close-network-dialogs() {
+        root.saved-wifi-open = false;
+        if root.wifi-target != "" { root.close-wifi-password(); }
+    }
+    function request-wifi-password(id: string, name: string) {
+        root.wifi-target = id;
+        root.wifi-name = name;
+        root.wifi-password = "";
+        root.touch-keyboard-open = true;
     }
     function close-wifi-password() {
         root.touch-keyboard-open = false;
@@ -257,11 +278,6 @@ export component App inherits Window {
         root.page-running = true;
         root.page = target;
     }
-    function open-page(target: int, from: float) {
-        root.slide-to(target, from);
-        if target == 3 && root.connection == "Connected" { root.update-refresh(); }
-    }
-
     // Page swiping starts only from the screen edges, so it never fights with faders, lists or taps.
     // The page follows the finger, then commits or springs back.
     property <length> swipe-edge: 28px;
@@ -296,7 +312,7 @@ export component App inherits Window {
         let flick = abs(dx) > 40px && animation-tick() - root.swipe-start < 250ms;
         if abs(dx) > min(140px, content-area.width * 0.2) || flick {
             let target = dx < 0px ? root.page + 1 : root.page - 1;
-            root.open-page(target, 1 - abs(dx) / max(1px, content-area.width));
+            root.slide-to(target, 1 - abs(dx) / max(1px, content-area.width));
         } else {
             root.settle-swipe(dx);
         }
@@ -319,8 +335,9 @@ export component App inherits Window {
     }
     changed page => {
         root.touch-keyboard-open = false;
+        if root.page != 4 { root.settings-search = ""; }
         root.routing = "";
-        if root.page == 4 && root.connection == "Connected" { root.speedtest-status(); }
+        if root.page == 3 && root.connection == "Connected" { root.speedtest-status(); }
     }
     changed dev-page-enabled => {
         if !root.dev-page-enabled && root.page == 5 {
@@ -490,20 +507,8 @@ export component App inherits Window {
                 updates-checking: root.updates-checking;
                 updates-running: root.updates-running;
                 backend-update-running: root.backend-update-running;
-                language: root.language;
                 updating-manager: root.updating-manager;
                 updates: root.updates;
-                fill-text(text, marker, value) => { return root.fill-text(text, marker, value); }
-                choose-language(code) => { root.choose-language(code); }
-                update-refresh => { root.update-refresh(); }
-                run-update(manager) => { root.run-update(manager); }
-                update-all => { root.update-all(); }
-                loc(key) => { return root.loc(key); }
-            }
-            if root.page-shown(4) : SpeedtestPage {
-                x: root.page-x(4);
-                width: parent.width;
-                height: parent.height;
                 connection: root.connection;
                 speedtest-stage: root.speedtest-stage;
                 speedtest-ping: root.speedtest-ping;
@@ -512,10 +517,75 @@ export component App inherits Window {
                 speedtest-error: root.speedtest-error;
                 speedtest-starting: root.speedtest-starting;
                 speedtest-running: root.speedtest-running;
+                fill-text(text, marker, value) => { return root.fill-text(text, marker, value); }
                 speedtest-start => { root.speedtest-start(); }
+                update-refresh => { root.update-refresh(); }
+                run-update(manager) => { root.run-update(manager); }
+                update-all => { root.update-all(); }
                 loc(key) => { return root.loc(key); }
             }
-            if root.connection-overlay-shown : ConnectionOverlay {
+            if root.page-shown(4) : settings-page := SettingsPage {
+                x: root.page-x(4);
+                width: parent.width;
+                height: parent.height;
+                active: root.page == 4 && !root.display-locked;
+                section <=> root.settings-section;
+                search <=> root.settings-search;
+                touch-keyboard-open <=> root.touch-keyboard-open;
+                keyboard-height: root.keyboard-height;
+                language: root.language;
+                sleep-available: root.display-sleep-available;
+                timeout: root.display-timeout;
+                pin-enabled: root.display-pin-enabled;
+                save-error: root.display-settings-error;
+                network-height: min(max(190px, 120px + min(root.wifi.length, 4) * 38px + root.ethernet.length * 24px), max(200px, root.height * 0.7));
+                bluetooth-height: min(max(160px, 120px + (root.paired-devices.length + root.discovered-devices.length) * 52px), max(180px, root.height * 0.68));
+                network-error-visible: root.drawer-error != "";
+                choose-language(code) => { root.choose-language(code); }
+                choose-timeout(seconds) => { root.choose-display-timeout(seconds); }
+                save-pin(code) => { root.save-display-pin(code); }
+                lock-display => { root.lock-display(); }
+                hide-keyboard => { root.hide-keyboard(); }
+                erase-digit(value) => { return root.display-erase-digit(value); }
+                loc(key) => { return root.loc(key); }
+                matches(label, query) => { return root.matches(label, query); }
+
+                if settings-page.show-network : NetworkPane {
+                    width: settings-page.content-width;
+                    height: settings-page.network-height;
+                    ethernet: root.ethernet;
+                    ethernet-height-limit: max(100px, root.height * 0.36);
+                    wifi: root.wifi;
+                    wifi-enabled: root.wifi-enabled;
+                    wifi-available: root.wifi-available;
+                    drawer-busy: root.drawer-busy;
+                    drawer-network-error: root.drawer-network-error;
+                    open-saved-wifi => { root.saved-wifi-open = true; }
+                    request-password(id, name) => { root.request-wifi-password(id, name); }
+                    drawer-command(action, id, password) => { root.drawer-command(action, id, password); }
+                    loc(key) => { return root.loc(key); }
+                }
+                if settings-page.show-network && root.drawer-error != "" : NetworkErrorBanner {
+                    width: settings-page.content-width;
+                    drawer-error <=> root.drawer-error;
+                }
+                if settings-page.show-bluetooth : BluetoothPane {
+                    width: settings-page.content-width;
+                    height: settings-page.bluetooth-height;
+                    bluetooth-available: root.bluetooth-available;
+                    bluetooth-powered: root.bluetooth-powered;
+                    bluetooth-scanning: root.bluetooth-scanning;
+                    bluetooth-busy: root.bluetooth-busy;
+                    bluetooth-error <=> root.bluetooth-error;
+                    bluetooth-connected-count: root.bluetooth-connected-count;
+                    paired-devices: root.paired-devices;
+                    discovered-devices: root.discovered-devices;
+                    fill-text(text, marker, value) => { return root.fill-text(text, marker, value); }
+                    drawer-command(action, id, password) => { root.drawer-command(action, id, password); }
+                    loc(key) => { return root.loc(key); }
+                }
+            }
+            if root.connection-overlay-shown && root.page != 4 : ConnectionOverlay {
                 width: parent.width;
                 height: parent.height;
                 backend-stage: root.backend-stage;
@@ -564,7 +634,7 @@ export component App inherits Window {
             dashboard-editing: root.dashboard-editing;
             battery-percent: root.battery-percent;
             battery-charging: root.battery-charging;
-            navigate(target) => { root.open-page(target, 1); }
+            navigate(target) => { root.slide-to(target, 1); }
             toggle-dashboard-editor => { root.toggle-dashboard-editor(); }
             open-wallpaper-picker => { root.dashboard-open-picker("wallpaper"); }
             reset-dashboard => { root.dashboard-editor-reset(); }
@@ -578,7 +648,6 @@ export component App inherits Window {
         width: parent.width;
         height: parent.height;
         network-drawer-open <=> root.network-drawer-open;
-        wifi-name <=> root.wifi-name;
         drawer-network-error: root.drawer-network-error;
         drawer-error <=> root.drawer-error;
         wifi-enabled: root.wifi-enabled;
@@ -593,14 +662,13 @@ export component App inherits Window {
         drawer-busy: root.drawer-busy;
         wifi: root.wifi;
         ethernet: root.ethernet;
-        saved-wifi: root.saved-wifi;
         paired-devices: root.paired-devices;
         discovered-devices: root.discovered-devices;
         commander-url: root.commander-url;
         commander-qr: root.commander-qr;
-        wifi-target <=> root.wifi-target;
-        wifi-password <=> root.wifi-password;
         dashboard-picker-open: root.dashboard-picker-open;
+        open-saved-wifi => { root.saved-wifi-open = true; }
+        request-password(id, name) => { root.request-wifi-password(id, name); }
         fill-text(text, marker, value) => { return root.fill-text(text, marker, value); }
         drawer-command(action, id, password) => { root.drawer-command(action, id, password); }
         loc(key) => { return root.loc(key); }
@@ -637,7 +705,18 @@ export component App inherits Window {
         hide-keyboard => { root.hide-keyboard(); }
     }
 
-    if root.network-drawer-open && root.wifi-target != "" : WifiPasswordDialog {
+    if root.network-controls-visible && root.saved-wifi-open : SavedWifiDialog {
+        width: parent.width;
+        height: parent.height;
+        saved-wifi: root.saved-wifi;
+        drawer-busy: root.drawer-busy;
+        close => { root.saved-wifi-open = false; }
+        drawer-command(action, id, password) => { root.drawer-command(action, id, password); }
+        fill-text(text, marker, value) => { return root.fill-text(text, marker, value); }
+        loc(key) => { return root.loc(key); }
+    }
+
+    if root.network-controls-visible && root.wifi-target != "" : WifiPasswordDialog {
         width: parent.width;
         height: parent.height;
         wifi-name: root.wifi-name;
@@ -650,7 +729,7 @@ export component App inherits Window {
         loc(key) => { return root.loc(key); }
     }
 
-    if (root.dashboard-picker-open || root.wifi-target != "" || root.page == 2) && root.touch-keyboard-open : TouchKeyboard {
+    if (root.dashboard-picker-open || root.wifi-target != "" || root.page == 2 || root.page == 4) && root.touch-keyboard-open : TouchKeyboard {
         width: parent.width;
         height: root.keyboard-height;
         y: parent.height - self.height;
@@ -685,14 +764,6 @@ export component App inherits Window {
         profile-busy: root.power-profile-busy;
         profile-failed: root.power-profile-failed;
         profile-error: root.power-profile-error;
-        show-display <=> root.display-settings-open;
-        sleep-available: root.display-sleep-available;
-        timeout: root.display-timeout;
-        pin-enabled: root.display-pin-enabled;
-        save-error: root.display-settings-error;
-        choose-timeout(seconds) => { root.choose-display-timeout(seconds); }
-        save-pin(code) => { root.save-display-pin(code); }
-        erase-digit(value) => { return root.display-erase-digit(value); }
         choose-profile(profile) => { root.choose-power-profile(profile); }
         loc(key) => { return root.loc(key); }
     }
@@ -702,7 +773,6 @@ export component App inherits Window {
         height: parent.height;
         close => { root.power-menu-open = false; }
         power-action(action) => { root.power-action(action); }
-        lock-display => { root.lock-display(); }
         loc(key) => { return root.loc(key); }
     }
 

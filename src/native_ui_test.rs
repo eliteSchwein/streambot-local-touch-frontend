@@ -1042,15 +1042,127 @@ fn kiosk_pages_render_and_actions_use_the_displayed_device() {
         "loading"
     );
 
-    app.set_page(4);
-    app.invoke_speedtest_start();
-    app.invoke_speedtest_start();
+    app.set_updates_running(false);
+    app.set_updates_checking(false);
+    app.set_updating_manager("".into());
+    while rx.try_recv().is_ok() {}
+    press(482., 454.);
+    release(482., 454.);
+    assert_eq!(app.get_page(), 3);
+    elapsed_offset.set(elapsed_offset.get() + Duration::from_millis(500));
+    slint::platform::update_timers_and_animations();
+    window.draw_if_needed(|renderer| {
+        renderer.render(&mut buffer, 800);
+    });
+    let on_system_entry: Vec<_> = std::iter::from_fn(|| rx.try_recv().ok()).collect();
     assert_eq!(
-        std::iter::from_fn(|| rx.try_recv().ok())
-            .filter(|(method, params)| method == "speedtest" && params["action"] == "start")
-            .count(),
-        1
+        on_system_entry,
+        [("speedtest".into(), json!({"action": "status"}))]
     );
+    press(760., 38.);
+    release(760., 38.);
+    assert_eq!(rx.try_recv().unwrap(), ("update_refresh".into(), json!({})));
+
+    let idle_speedtest = buffer.clone();
+    app.set_speedtest_running(true);
+    app.set_speedtest_stage("download".into());
+    app.set_speedtest_download("1120.5 Mbit/s".into());
+    app.set_speedtest_error("The speed test connection timed out.".into());
+    slint::platform::update_timers_and_animations();
+    window.draw_if_needed(|renderer| {
+        renderer.render(&mut buffer, 800);
+    });
+    assert!(
+        (12..305).all(|y| idle_speedtest[y * 800 + 410..y * 800 + 785]
+            == buffer[y * 800 + 410..y * 800 + 785]),
+        "speed test status and errors must not move the Updates panel"
+    );
+    app.set_speedtest_running(false);
+    app.set_speedtest_stage("finished".into());
+    app.set_speedtest_error("".into());
+    for _ in 0..2 {
+        press(731., 335.);
+        release(731., 335.);
+    }
+    let speedtest_actions: Vec<_> = std::iter::from_fn(|| rx.try_recv().ok())
+        .filter(|(method, _)| method == "speedtest")
+        .map(|(_, params)| params["action"].clone())
+        .collect();
+    assert_eq!(speedtest_actions, [json!("start")]);
+
+    let weak = app.as_weak();
+    app.on_choose_language(move |language| weak.unwrap().set_language(language));
+    app.set_connection("Disconnected — retrying".into());
+    app.set_page(4);
+    window.draw_if_needed(|renderer| {
+        renderer.render(&mut buffer, 800);
+    });
+    press(665., 106.);
+    release(665., 106.);
+    press(665., 197.);
+    release(665., 197.);
+    assert_eq!(
+        app.get_language(),
+        "de",
+        "Settings is usable while the backend is offline"
+    );
+    app.set_language("en".into());
+
+    press(92., 181.);
+    release(92., 181.);
+    assert_eq!(app.get_settings_section(), "network");
+    assert!(app.get_network_controls_visible());
+    assert!(app.get_bluetooth_controls_visible());
+    window.draw_if_needed(|renderer| {
+        renderer.render(&mut buffer, 800);
+    });
+    press(300., 147.);
+    release(300., 147.);
+    assert_eq!(
+        drawer_rx.try_recv().unwrap(),
+        ("wifi-disconnect".into(), "wlan0".into(), "".into())
+    );
+    press(300., 248.);
+    release(300., 248.);
+    assert_eq!(app.get_wifi_target(), "ap3");
+    assert!(app.get_touch_keyboard_open());
+    window.draw_if_needed(|renderer| {
+        renderer.render(&mut buffer, 800);
+    });
+    app.set_wifi_password("test-password".into());
+    app.window().dispatch_event(WindowEvent::KeyPressed {
+        text: Key::Return.into(),
+    });
+    assert_eq!(
+        drawer_rx.try_recv().unwrap(),
+        ("wifi-connect".into(), "ap3".into(), "test-password".into())
+    );
+    assert!(!app.get_touch_keyboard_open());
+
+    press(92., 232.);
+    release(92., 232.);
+    assert_eq!(app.get_settings_section(), "bluetooth");
+    assert!(app.get_bluetooth_controls_visible());
+    assert!(app.get_network_controls_visible());
+    window.draw_if_needed(|renderer| {
+        renderer.render(&mut buffer, 800);
+    });
+    press(685., 280.);
+    release(685., 280.);
+    assert_eq!(drawer_rx.try_recv().unwrap().0, "bt-scan");
+    press(550., 376.);
+    release(550., 376.);
+    assert_eq!(
+        drawer_rx.try_recv().unwrap(),
+        ("bt-disconnect".into(), "paired-0".into(), "".into())
+    );
+    press(92., 80.);
+    release(92., 80.);
+    assert!(app.get_network_controls_visible() && app.get_bluetooth_controls_visible());
+
+    app.set_connection("Connected".into());
+    elapsed_offset.set(elapsed_offset.get() + Duration::from_millis(1200));
+    slint::platform::update_timers_and_animations();
 
     press(400., 8.);
     move_pointer(400., 200.);
@@ -1251,46 +1363,8 @@ fn kiosk_lock_shows_live_interactions_and_requires_the_configured_pin() {
         app.get_power_details_open(),
         "energy settings are reachable without a battery or profile"
     );
-    tap(554., 131.);
-    assert!(
-        app.get_display_settings_open(),
-        "sleep and PIN settings are in the energy dialog"
-    );
-    assert!(!app.get_display_sleep_available());
-    render(0);
-    render(300);
-    tap(525., 177.);
-    render(0);
-    tap(525., 305.);
-    assert_eq!(
-        app.get_display_timeout(),
-        300,
-        "timeout choices are available before the device can enter display sleep"
-    );
-    assert_eq!(
-        config::read_settings(&settings_path).unwrap()["touch_display_timeout"],
-        300
-    );
-    tap(525., 177.);
-    press_key(Key::DownArrow.into());
-    press_key(Key::Escape.into());
-    assert_eq!(app.get_display_timeout(), 300);
-    tap(525., 177.);
-    render(0);
-    press_key(Key::DownArrow.into());
-    press_key(Key::Return.into());
-    assert_eq!(
-        app.get_display_timeout(),
-        900,
-        "keyboard navigation selects the next timeout"
-    );
-    tap(525., 177.);
-    render(0);
-    tap(525., 305.);
-    assert_eq!(app.get_display_timeout(), 300);
-    app.set_display_sleep_available(true);
-    tap(587., 345.);
-    assert!(!app.get_power_details_open() && !app.get_display_settings_open());
+    tap(15., 15.);
+    assert!(!app.get_power_details_open());
 
     app.invoke_display_power_key();
     assert!(app.get_power_menu_open());
@@ -1303,7 +1377,7 @@ fn kiosk_lock_shows_live_interactions_and_requires_the_configured_pin() {
     app.invoke_display_power_key();
     render(0);
     let power_menu = render(300);
-    let tile_colors = [125, 275, 425, 575].map(|x| power_menu[180 * 700 + x]);
+    let tile_colors = [149, 350, 551].map(|x| power_menu[180 * 700 + x]);
     assert!(
         tile_colors
             .iter()
@@ -1313,7 +1387,7 @@ fn kiosk_lock_shows_live_interactions_and_requires_the_configured_pin() {
     );
     let (power_tx, power_rx) = std::sync::mpsc::channel();
     app.on_power_action(move |action| power_tx.send(action).unwrap());
-    for x in [185., 350., 515.] {
+    for x in [249., 451.] {
         tap(x, 221.);
         assert!(
             power_rx.try_recv().is_err(),
@@ -1322,26 +1396,193 @@ fn kiosk_lock_shows_live_interactions_and_requires_the_configured_pin() {
         assert!(app.get_power_menu_open() && !app.get_display_locked());
     }
     for (x, expected) in [
-        (275., "restart-backend"),
-        (425., "reboot"),
-        (575., "poweroff"),
+        (149., "restart-backend"),
+        (350., "reboot"),
+        (551., "poweroff"),
     ] {
         tap(x, 221.);
         assert_eq!(power_rx.try_recv().unwrap(), expected);
+        assert!(
+            !app.get_display_locked(),
+            "power actions do not lock the display"
+        );
     }
-    tap(125., 221.);
+    tap(600., 305.);
+    assert!(!app.get_power_menu_open());
+
+    app.set_page(4);
+    render(0);
+    render(300);
+    let settings_view = render(0);
+    tap(350., 35.);
+    assert!(
+        app.get_touch_keyboard_open(),
+        "Settings search opens the touch keyboard"
+    );
+    for key in ["b", "l", "u", "e", "t", "o", "o", "t", "h"] {
+        app.invoke_keyboard_input(key.into());
+        slint::platform::update_timers_and_animations();
+    }
+    assert_eq!(app.get_settings_search(), "bluetooth");
+    assert_eq!(app.get_settings_section(), "bluetooth");
+    let bluetooth_search_view = render(0);
+    assert_ne!(
+        settings_view, bluetooth_search_view,
+        "search filters Settings to the matching card"
+    );
+    app.invoke_keyboard_input("x".into());
+    slint::platform::update_timers_and_animations();
+    assert_eq!(app.get_settings_search(), "bluetoothx");
+    assert_eq!(
+        app.get_settings_section(),
+        "",
+        "a query with no matching setting clears the selected section"
+    );
+    let no_results_view = render(0);
+    assert_ne!(
+        bluetooth_search_view, no_results_view,
+        "no-results state is shown when nothing matches"
+    );
+    tap(645., 35.);
+    assert_eq!(
+        app.get_settings_search(),
+        "",
+        "the clear control restores all settings"
+    );
+    assert_eq!(app.get_settings_section(), "language");
+    tap(350., 35.);
+    for key in ["n", "e", "t", "w", "o", "r", "k"] {
+        app.invoke_keyboard_input(key.into());
+        slint::platform::update_timers_and_animations();
+    }
+    assert_eq!(
+        app.get_settings_section(),
+        "network",
+        "search selects the first matching setting"
+    );
+    app.set_page(0);
+    render(400);
+    assert_eq!(
+        app.get_settings_search(),
+        "",
+        "leaving Settings clears its search"
+    );
+    assert!(
+        !app.get_touch_keyboard_open(),
+        "leaving Settings dismisses the touch keyboard"
+    );
+    app.set_page(4);
+    render(400);
+    tap(90., 130.);
+    assert_eq!(app.get_settings_section(), "display_settings");
+    assert!(app.get_network_controls_visible());
+    assert!(app.get_bluetooth_controls_visible());
+    let display_view = render(0);
+    tap(90., 180.);
+    assert_eq!(app.get_settings_section(), "network");
+    let network_view = render(0);
+    assert_ne!(
+        display_view, network_view,
+        "the Network shortcut jumps to its card"
+    );
+    tap(90., 230.);
+    assert_eq!(app.get_settings_section(), "bluetooth");
+    assert!(app.get_network_controls_visible() && app.get_bluetooth_controls_visible());
+    tap(90., 130.);
+    assert_eq!(app.get_settings_section(), "display_settings");
+    let display_top = render(0);
+    swipe(380., 120.);
+    assert_ne!(
+        display_top,
+        render(0),
+        "Settings cards can be scrolled manually"
+    );
+    assert_eq!(
+        app.get_settings_section(),
+        "bluetooth",
+        "manual scrolling updates the selected Settings section"
+    );
+    pointer(WindowEvent::PointerScrolled {
+        position: LogicalPosition::new(350., 225.),
+        delta_x: 0.,
+        delta_y: 120.,
+    });
+    render(0);
+    assert_eq!(
+        app.get_settings_section(),
+        "network",
+        "scrolling back through the cards updates the selected section"
+    );
+    tap(90., 230.);
+    assert_eq!(
+        app.get_settings_section(),
+        "bluetooth",
+        "a shortcut remains selected when its jump is clamped"
+    );
+    tap(90., 180.);
+    assert_eq!(
+        app.get_settings_section(),
+        "network",
+        "the Network shortcut remains selected at the same clamped position"
+    );
+    tap(90., 230.);
+    assert_eq!(app.get_settings_section(), "bluetooth");
+    pointer(WindowEvent::PointerScrolled {
+        position: LogicalPosition::new(350., 225.),
+        delta_x: 0.,
+        delta_y: 300.,
+    });
+    render(0);
+    assert_eq!(
+        app.get_settings_section(),
+        "display_settings",
+        "manual scrolling resumes after a clamped shortcut"
+    );
+    tap(90., 180.);
+    tap(90., 130.);
+    render(0);
+    assert!(!app.get_display_sleep_available());
+    tap(574., 152.);
+    render(0);
+    tap(574., 202.);
+    assert_eq!(app.get_display_timeout(), 0, "Settings saves the timeout");
+    assert_eq!(
+        config::read_settings(&settings_path).unwrap()["touch_display_timeout"],
+        0
+    );
+    tap(574., 152.);
+    render(0);
+    tap(574., 282.);
+    assert_eq!(app.get_display_timeout(), 300);
+    tap(574., 152.);
+    press_key(Key::DownArrow.into());
+    press_key(Key::Escape.into());
+    assert_eq!(app.get_display_timeout(), 300);
+    tap(574., 152.);
+    render(0);
+    press_key(Key::DownArrow.into());
+    press_key(Key::Return.into());
+    assert_eq!(
+        app.get_display_timeout(),
+        900,
+        "keyboard navigation selects the next timeout"
+    );
+    tap(574., 152.);
+    render(0);
+    tap(574., 282.);
+    assert_eq!(app.get_display_timeout(), 300);
+    tap(620., 96.);
     assert!(
         app.get_display_locked(),
-        "the power menu's lock tile is actionable"
+        "Settings provides the manual lock action"
     );
-    assert!(!app.get_power_menu_open());
     app.set_display_waking(true);
     let entering = render(0);
     assert_ne!(entering, render(130), "the lock screen animates in");
     press_key(Key::Return.into());
     swipe(422., 300.);
     assert!(app.get_display_locked(), "the wake gesture must not unlock");
-    assert_eq!(app.get_page(), 3);
+    assert_eq!(app.get_page(), 4);
     app.set_display_waking(false);
     tap(350., 425.);
     assert!(app.get_display_locked(), "a tap is not an unlock gesture");
@@ -1355,12 +1596,7 @@ fn kiosk_lock_shows_live_interactions_and_requires_the_configured_pin() {
     );
     let exiting = render(0);
     assert_ne!(exiting, render(300), "the lock screen animates out");
-
-    tap(32., 425.);
-    tap(554., 131.);
-    render(0);
-    render(300);
-    tap(555., 266.);
+    tap(606., 241.);
     render(0);
     render(300);
     for _ in 0..2 {
@@ -1369,7 +1605,6 @@ fn kiosk_lock_shows_live_interactions_and_requires_the_configured_pin() {
         }
         press_key(Key::Return.into());
     }
-    app.set_power_details_open(false);
     assert!(app.get_display_pin_enabled());
     let saved = config::read_settings(&settings_path).unwrap();
     assert_eq!(saved["touch_display_timeout"], 300);

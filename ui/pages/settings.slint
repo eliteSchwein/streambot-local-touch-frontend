@@ -1,0 +1,265 @@
+import { Theme } from "../theme.slint";
+import { DrawerEmpty, DrawerTitle, GlassCard, KioskSearch, PillButton, Scroller, SelectMenu } from "../components/common.slint";
+import { DisplaySettings } from "../components/display-settings.slint";
+
+component SettingsSectionButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected;
+    callback activate();
+    height: 46px;
+    border-radius: 12px;
+    background: root.selected ? Theme.primary.with-alpha(0.16)
+        : section-hit.pressed ? Theme.elevated : transparent;
+    accessible-role: tab;
+    accessible-label: root.label;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.selected;
+    accessible-action-default => { root.activate(); }
+    Text {
+        x: 12px;
+        width: parent.width - 24px;
+        text: root.label;
+        color: root.selected ? Theme.primary : Theme.text;
+        font-size: 13px;
+        font-weight: root.selected ? 600 : 400;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    section-hit := TouchArea { clicked => { root.activate(); } }
+}
+
+export component SettingsPage inherits Rectangle {
+    in property <bool> active;
+    in-out property <string> section;
+    in property <string> language;
+    in property <bool> sleep-available;
+    in property <int> timeout;
+    in property <bool> pin-enabled;
+    in property <bool> save-error;
+    in property <length> network-height;
+    in property <length> bluetooth-height;
+    in property <bool> network-error-visible;
+    in-out property <string> search;
+    in-out property <bool> touch-keyboard-open;
+    in property <length> keyboard-height;
+    callback choose-language(string);
+    callback choose-timeout(int);
+    callback save-pin(string);
+    callback lock-display();
+    callback hide-keyboard();
+    pure callback erase-digit(string) -> string;
+    pure callback loc(string) -> string;
+    pure callback matches(string, string) -> bool;
+    out property <length> content-width: details.width;
+    out property <length> content-height: details.height;
+    out property <length> scroll-position: -settings-scroll.content-y;
+    out property <bool> show-network: root.section-matches("network");
+    out property <bool> show-bluetooth: root.section-matches("bluetooth");
+
+    property <bool> editing-pin;
+    property <bool> section-change-from-scroll;
+    changed active => {
+        if !root.active {
+            root.editing-pin = false;
+            root.touch-keyboard-open = false;
+        }
+    }
+    changed search => {
+        if root.active {
+            root.editing-pin = false;
+            root.section = root.first-matching-section();
+            root.jump-to-section();
+        }
+    }
+    changed section => {
+        if root.section-change-from-scroll {
+            root.section-change-from-scroll = false;
+        } else {
+            root.editing-pin = false;
+            root.jump-to-section();
+        }
+    }
+    changed height => { root.jump-to-section(); }
+
+    pure function section-matches(section: string) -> bool {
+        return root.matches(root.loc(section), root.search);
+    }
+
+    function first-matching-section() -> string {
+        return root.section-matches("language") ? "language"
+            : root.section-matches("display_settings") ? "display_settings"
+            : root.section-matches("network") ? "network"
+            : root.section-matches("bluetooth") ? "bluetooth" : "";
+    }
+
+    function section-offset(section: string) -> length {
+        let display-height = root.editing-pin ? root.height - 24px : root.save-error ? 246px : 224px;
+        let display-offset = root.section-matches("language") ? 88px : 0px;
+        let network-offset = display-offset
+            + (root.section-matches("display_settings") ? display-height + 12px : 0px);
+        let bluetooth-offset = network-offset + (root.section-matches("network")
+            ? root.network-height + (root.network-error-visible ? 56px : 0px) + 12px : 0px);
+        return section == "display_settings" ? display-offset
+            : section == "network" ? network-offset
+            : section == "bluetooth" ? bluetooth-offset : 0px;
+    }
+
+    function jump-to-section() {
+        let target = root.section-offset(root.section);
+        let max-scroll = max(0px, settings-scroll.content-height - settings-scroll.height);
+        settings-scroll.content-y = -min(target, max-scroll);
+    }
+
+    function update-section-from-scroll() {
+        let focus-position = root.scroll-position + settings-scroll.height * 0.65;
+        let next-section = root.scroll-position <= 1px ? root.first-matching-section()
+            : root.section-matches("bluetooth") && focus-position >= root.section-offset("bluetooth") ? "bluetooth"
+            : root.section-matches("network") && focus-position >= root.section-offset("network") ? "network"
+            : root.section-matches("display_settings") && focus-position >= root.section-offset("display_settings") ? "display_settings"
+            : root.first-matching-section();
+        if root.section != next-section {
+            root.section-change-from-scroll = true;
+            root.section = next-section;
+        }
+    }
+
+    HorizontalLayout {
+        padding: 12px;
+        padding-bottom: root.touch-keyboard-open ? max(12px, root.keyboard-height - 42px) : 12px;
+        spacing: 12px;
+
+        GlassCard {
+            width: clamp(root.width * 0.21, 148px, 190px);
+            VerticalLayout {
+                padding: 10px;
+                spacing: 5px;
+                alignment: start;
+                accessible-role: tab-list;
+                DrawerTitle {
+                    height: 30px;
+                    text: root.loc("page_settings");
+                    vertical-alignment: center;
+                }
+                if root.section-matches("language") : SettingsSectionButton {
+                    label: root.loc("language");
+                    selected: root.section == "language";
+                    activate => { root.section = "language"; root.jump-to-section(); }
+                }
+                if root.section-matches("display_settings") : SettingsSectionButton {
+                    label: root.loc("display_settings");
+                    selected: root.section == "display_settings";
+                    activate => { root.section = "display_settings"; root.jump-to-section(); }
+                }
+                if root.section-matches("network") : SettingsSectionButton {
+                    label: root.loc("network");
+                    selected: root.section == "network";
+                    activate => { root.section = "network"; root.jump-to-section(); }
+                }
+                if root.section-matches("bluetooth") : SettingsSectionButton {
+                    label: root.loc("bluetooth");
+                    selected: root.section == "bluetooth";
+                    activate => { root.section = "bluetooth"; root.jump-to-section(); }
+                }
+            }
+        }
+
+        details := VerticalLayout {
+            horizontal-stretch: 1;
+            min-width: 0px;
+            spacing: 12px;
+            HorizontalLayout {
+                height: 44px;
+                spacing: 8px;
+                KioskSearch {
+                    text <=> root.search;
+                    placeholder-text: root.loc("settings_search");
+                    activated => { root.touch-keyboard-open = true; }
+                    accepted => { root.hide-keyboard(); }
+                }
+                if root.search != "" : PillButton {
+                    label: root.loc("settings_search_clear");
+                    clicked => { root.search = ""; }
+                }
+            }
+            settings-scroll := Scroller {
+                vertical-stretch: 1;
+                scrolled => { root.update-section-from-scroll(); }
+                VerticalLayout {
+                    padding: 0px;
+                    spacing: 12px;
+                    if root.first-matching-section() == "" : DrawerEmpty {
+                        vertical-stretch: 1;
+                        text: root.loc("settings_search_no_results");
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    if root.section-matches("language") : GlassCard {
+                        height: 76px;
+                        HorizontalLayout {
+                            padding-left: 16px;
+                            padding-right: 16px;
+                            spacing: 12px;
+                            DrawerTitle {
+                                text: root.loc("language");
+                                horizontal-stretch: 1;
+                                vertical-alignment: center;
+                            }
+                            VerticalLayout {
+                                width: 184px;
+                                alignment: center;
+                                SelectMenu {
+                                    label: root.loc("language");
+                                    options: [root.loc("english"), root.loc("german")];
+                                    current-index: root.language == "de" ? 1 : 0;
+                                    selected(index) => { root.choose-language(index == 1 ? "de" : "en"); }
+                                }
+                            }
+                        }
+                    }
+                    if root.section-matches("display_settings") : GlassCard {
+                        height: root.editing-pin ? root.height - 24px : root.save-error ? 246px : 224px;
+                        VerticalLayout {
+                            padding: 14px;
+                            spacing: 6px;
+                            HorizontalLayout {
+                                height: root.editing-pin ? 40px : 28px;
+                                DrawerTitle {
+                                    text: root.loc(root.editing-pin ? "display_lock_pin" : "display_settings");
+                                    horizontal-stretch: 1;
+                                    vertical-alignment: center;
+                                }
+                                if root.editing-pin : PillButton {
+                                    label: root.loc("display_settings");
+                                    clicked => { root.editing-pin = false; }
+                                }
+                                if !root.editing-pin : PillButton {
+                                    label: root.loc("display_lock");
+                                    clicked => { root.lock-display(); }
+                                }
+                            }
+                            DisplaySettings {
+                                vertical-stretch: 1;
+                                sleep-available: root.sleep-available;
+                                timeout: root.timeout;
+                                pin-enabled: root.pin-enabled;
+                                save-error: root.save-error;
+                                editing-pin <=> root.editing-pin;
+                                choose-timeout(seconds) => { root.choose-timeout(seconds); }
+                                save-pin(code) => { root.save-pin(code); }
+                                erase-digit(value) => { return root.erase-digit(value); }
+                                loc(key) => { return root.loc(key); }
+                            }
+                            if root.save-error : Text {
+                                text: root.loc("display_settings_save_failed");
+                                color: Theme.error;
+                                font-size: 12px;
+                                overflow: elide;
+                            }
+                        }
+                    }
+                    @children
+                }
+            }
+        }
+    }
+}

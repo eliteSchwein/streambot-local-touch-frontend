@@ -1,0 +1,90 @@
+import { Theme } from "../theme.slint";
+import { GlassCard, Md3Button } from "common.slint";
+import { SystemHeading } from "system.slint";
+
+component SpeedMetric inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <bool> active;
+    horizontal-stretch: 1;
+    min-width: 0px;
+    preferred-width: 0px;
+    border-radius: 9px;
+    background: root.active ? Theme.primary.with-alpha(0.13) : Theme.elevated;
+    animate background { duration: 160ms; }
+
+    VerticalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        alignment: center;
+        spacing: 2px;
+        Text {
+            text: root.label;
+            color: root.active ? Theme.primary : Theme.muted;
+            font-size: 11px;
+            overflow: elide;
+        }
+        Text {
+            text: root.value;
+            color: Theme.text;
+            font-size: 14px;
+            font-weight: 600;
+            overflow: elide;
+        }
+    }
+}
+
+export component SpeedtestCard inherits GlassCard {
+    in property <string> connection;
+    in property <string> stage;
+    in property <string> ping;
+    in property <string> download;
+    in property <string> upload;
+    in property <string> error;
+    in property <bool> starting;
+    in property <bool> running;
+    callback start();
+    pure callback loc(string) -> string;
+
+    height: 104px;
+    VerticalLayout {
+        padding: 12px;
+        padding-top: 4px;
+        spacing: 8px;
+        HorizontalLayout {
+            height: 38px;
+            spacing: 8px;
+            SystemHeading { text: root.loc("speedtest_title"); }
+            Text {
+                text: root.starting ? root.loc("speedtest_starting")
+                    : root.running ? root.loc("speedtest_running") : root.error;
+                color: !root.starting && !root.running && root.error != "" ? Theme.error : Theme.muted;
+                font-size: 11px;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                min-width: 0px;
+                overflow: elide;
+            }
+            Md3Button {
+                width: 128px;
+                height: 38px;
+                filled: true;
+                enabled: root.connection == "Connected" && !root.running && !root.starting;
+                label: root.loc("speedtest_run");
+                accessible-role: button;
+                accessible-label: self.label;
+                accessible-enabled: self.enabled;
+                accessible-action-default => { if self.enabled { root.start(); } }
+                clicked => { root.start(); }
+            }
+        }
+
+        HorizontalLayout {
+            height: 42px;
+            spacing: 6px;
+            SpeedMetric { label: root.loc("speedtest_ping"); value: root.ping; active: root.running && root.stage == "ping"; }
+            SpeedMetric { label: root.loc("speedtest_download"); value: root.download; active: root.running && root.stage == "download"; }
+            SpeedMetric { label: root.loc("speedtest_upload"); value: root.upload; active: root.running && root.stage == "upload"; }
+        }
+    }
+}

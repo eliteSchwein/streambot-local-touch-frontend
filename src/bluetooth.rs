@@ -411,7 +411,7 @@ impl Bluetooth {
         ui_event(ui, move |app| {
             app.set_bluetooth_available(available);
             app.set_bluetooth_powered(powered);
-            app.set_bluetooth_scanning(scanning && app.get_network_drawer_open());
+            app.set_bluetooth_scanning(scanning && app.get_bluetooth_controls_visible());
             app.set_bluetooth_connected_count(paired.iter().filter(|r| r.connected).count() as i32);
             update_rows(app.get_paired_devices(), paired, |rows| {
                 app.set_paired_devices(rows)

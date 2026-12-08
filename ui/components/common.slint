@@ -31,9 +31,13 @@ export component Scroller {
     vertical-stretch: 1;
     preferred-height: 100%;
     preferred-width: 100%;
+    in-out property <length> content-y <=> flick.content-y;
+    out property <length> content-height: flick.content-height;
+    callback scrolled();
     flick := Flickable {
         width: parent.width;
         height: parent.height;
+        flicked => { root.scrolled(); }
         @children
     }
 }
@@ -91,7 +95,6 @@ export component SelectMenu inherits Rectangle {
     in property <[string]> options;
     in property <int> current-index;
     in property <string> label;
-    in property <bool> opens-above;
     in property <length> option-height: 42px;
     callback selected(int);
     property <int> focused-index;
@@ -147,7 +150,7 @@ export component SelectMenu inherits Rectangle {
 
     choices := PopupWindow {
         x: 0px;
-        y: root.opens-above ? -self.height - 4px : root.height + 4px;
+        y: root.height + 4px;
         width: root.width;
         height: root.options.length * root.option-height + 8px;
         close-policy: close-on-click-outside;
@@ -456,6 +459,7 @@ export component NavItem inherits Rectangle {
     accessible-action-default => { root.clicked(); }
     in property <image> icon;
     in property <image> active-icon;
+    in property <string> symbol;
     in property <bool> active: false;
     callback clicked();
     width: 72px;
@@ -468,13 +472,24 @@ export component NavItem inherits Rectangle {
         y: (parent.height - self.height) / 2;
         border-radius: 18px;
         background: root.active ? Theme.primary : transparent;
-        Image {
+        if root.symbol == "" : Image {
             width: 21px;
             height: 21px;
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             source: root.active ? root.active-icon : root.icon;
             image-fit: contain;
+        }
+        if root.symbol != "" : Path {
+            width: 21px;
+            height: 21px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            commands: root.symbol;
+            fill: root.active ? Theme.on-primary : Theme.muted;
+            fill-rule: evenodd;
         }
     }
     TouchArea { clicked => { root.clicked(); } }

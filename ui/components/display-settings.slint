@@ -115,8 +115,8 @@ export component DisplaySettings inherits Rectangle {
         HorizontalLayout {
             alignment: center;
             PinPad {
-                width: 490px;
-                key-height: root.save-error ? 54px : 60px;
+                width: min(490px, root.width);
+                key-height: clamp((root.height - 83px) / 4, 48px, root.save-error ? 54px : 60px);
                 prompt: root.loc(root.mismatch ? "display_pin_mismatch"
                     : root.new-pin != "" ? "display_confirm_pin" : "display_pin_hint");
                 erase-digit(value) => { return root.erase-digit(value); }

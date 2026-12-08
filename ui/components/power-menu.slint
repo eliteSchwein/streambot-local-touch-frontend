@@ -59,7 +59,6 @@ component PowerTile inherits Rectangle {
 export component PowerMenu inherits DialogScrim {
     callback close();
     callback power-action(string);
-    callback lock-display();
     pure callback loc(string) -> string;
 
     dim: 0.62;
@@ -67,7 +66,7 @@ export component PowerMenu inherits DialogScrim {
     Rectangle {
         opacity: root.progress;
         transform-scale: 0.96 + 0.04 * root.progress;
-        width: min(parent.width - 24px, 740px);
+        width: min(parent.width - 24px, 620px);
         height: 254px;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
@@ -92,12 +91,6 @@ export component PowerMenu inherits DialogScrim {
             HorizontalLayout {
                 height: 128px;
                 spacing: 20px;
-                PowerTile {
-                    title: root.loc("display_lock");
-                    tint: Theme.primary;
-                    symbol: "M5 10 H19 V21 H5 Z M8 10 V7 A4 4 0 0 1 16 7 V10 M12 14 V17";
-                    activated => { root.lock-display(); }
-                }
                 PowerTile {
                     title: root.loc("restart_backend");
                     tint: Theme.success;

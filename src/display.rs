@@ -273,7 +273,6 @@ fn lock(app: &App) {
     }
     app.set_power_menu_open(false);
     app.set_power_details_open(false);
-    app.set_display_settings_open(false);
     app.set_display_settings_error(false);
     app.set_network_drawer_open(false);
     app.set_dashboard_picker_open(false);
