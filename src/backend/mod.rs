@@ -1,11 +1,9 @@
 pub(crate) mod cava;
 
-use crate::{
-    config::Settings, i18n::startup_stage_id, state::presentation::string_field,
-    state::store::Store, ui_bridge::ui_event, App,
-};
+use crate::{config::Settings, state::store::Store, ui_bridge::ui_event, App, StartupComponent};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
+use slint::{Model, ModelRc, VecModel};
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
@@ -17,57 +15,44 @@ use tokio::{
 };
 use tokio_tungstenite::{connect_async, tungstenite::Message};
 
-// Milestone order comes from the frontend's startup stage catalog. Some services are optional.
-const STARTUP_STAGES: &[&str] = &[
-    "loading_cache",
-    "loading_variables",
-    "loading_web_components",
-    "loading_integrations",
-    "starting_ollama",
-    "loading_system_components",
-    "starting_twitch_bot",
-    "connecting_obs",
-    "connecting_yolobox",
-    "fetching_game_info",
-    "starting_schedulers",
-    "initializing_macros",
-    "sending_default_wled_colors",
-    "starting_audio",
-    "updating_system_information",
-    "reading_assets_folder",
-    "starting_watchers",
-    "starting_gpio",
-    "starting_neopixel",
-    "starting_tts",
-    "updating_obs_filters",
-    "starting_auto_macros",
-    "loading_scene_rotations",
-    "starting_music_player",
-    "updating_event_index",
-    "finished",
-];
+pub(super) fn apply_startup_status(app: &App, status: &Value) {
+    app.set_backend_ready(dashboard_ready(status));
+    apply_startup_components(app, &status["components"]);
+}
 
-pub(super) fn apply_startup_status(app: &App, stage: &str, ready: bool) {
-    let progress = if ready {
-        1.0
-    } else {
-        let stage_id = startup_stage_id(stage);
-        let milestone = STARTUP_STAGES
-            .iter()
-            .position(|&stage| stage == stage_id)
-            .map_or(0.0, |index| {
-                (index + 1) as f32 / (STARTUP_STAGES.len() + 1) as f32
-            });
-        let previous = if app.get_backend_ready() {
-            0.0
-        } else {
-            app.get_backend_progress()
-        };
-        previous.max(milestone)
-    };
-    app.set_backend_progress(progress);
-    app.set_backend_stage(stage.into());
-    app.set_backend_ready(ready);
+fn dashboard_ready(status: &Value) -> bool {
+    status["dashboard_ready"]
+        .as_bool()
+        .unwrap_or(status["ready"] == true)
+}
+
+pub(super) fn apply_startup_components(app: &App, payload: &Value) {
+    let mut components: Vec<_> = payload
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|component| {
+            let id = component["id"].as_str()?;
+            let state = component["state"].as_str()?;
+            matches!(state, "pending" | "loading" | "ready" | "failed").then(|| StartupComponent {
+                id: id.into(),
+                state: state.into(),
+            })
+        })
+        .collect();
+    components.sort_by_key(|component| match component.state.as_str() {
+        "loading" => 0,
+        "failed" => 1,
+        "pending" => 2,
+        _ => 3,
+    });
+    if app
+        .get_startup_components()
+        .iter()
+        .ne(components.iter().cloned())
+    {
+        app.set_startup_components(ModelRc::new(VecModel::from(components)));
+    }
 }
 
 pub(crate) const ENDPOINTS: &[&str] = &[
@@ -85,6 +70,7 @@ pub(crate) const ENDPOINTS: &[&str] = &[
     "notify_system_info",
     "notify_settings_update",
     "notify_speedtest_update",
+    "notify_startup_update",
 ];
 
 struct PendingRequest {
@@ -101,6 +87,11 @@ fn handle_packet(
     store: &Arc<Mutex<Store>>,
 ) {
     let method = packet["method"].as_str().unwrap_or("");
+    if method == "notify_startup_update" {
+        let components = packet["params"].clone();
+        ui_event(ui, move |app| apply_startup_components(&app, &components));
+        return;
+    }
     let (endpoint, params) = if method.starts_with("notify_") {
         (method.to_owned(), packet["params"].clone())
     } else {
@@ -193,29 +184,26 @@ pub(crate) async fn run(
             Ok(resp) => resp.json::<Value>().await.ok(),
             Err(_) => None,
         };
-        let inner = status.as_ref().map(|s| s.get("data").unwrap_or(s));
-        let ready = inner
-            .and_then(|s| s.get("ready"))
-            .and_then(Value::as_bool)
-            .unwrap_or(false);
-        let stage = inner
-            .map(|s| string_field(s, &["bootup_stage"]))
-            .unwrap_or_default();
-        if !ready {
+        let status = status
+            .map(|status| status.get("data").cloned().unwrap_or(status))
+            .filter(|status| status["ready"].is_boolean());
+        if !status.as_ref().is_some_and(dashboard_ready) {
             ui_event(&ui, move |app| {
                 app.set_connection("Backend not ready".into());
-                if status.is_some() {
-                    apply_startup_status(&app, &stage, false);
+                if let Some(status) = status {
+                    apply_startup_status(&app, &status);
                 }
             });
             time::sleep(Duration::from_millis(500)).await;
             continue;
         }
         ui_event(&ui, move |app| {
-            apply_startup_status(&app, &stage, true);
+            if let Some(status) = status {
+                apply_startup_status(&app, &status);
+            }
             app.set_connection("Connecting…".into());
         });
-        match connect_async(config.ws_url()).await {
+        match connect_async(config.dashboard_ws_url()).await {
             Ok((ws, _)) => {
                 // Button presses from a closed connection must never be replayed.
                 while command_rx.try_recv().is_ok() {}
@@ -292,7 +280,10 @@ pub(crate) async fn run(
             app.set_osd_visible(false);
             if let Ok(mut state) = disconnected_store.lock() {
                 state.reset();
-                for method in ENDPOINTS.iter().filter(|m| **m != "notify_settings_update") {
+                for method in ENDPOINTS
+                    .iter()
+                    .filter(|m| !matches!(**m, "notify_settings_update" | "notify_startup_update"))
+                {
                     crate::notifications::apply(&app, &mut state, method, &Value::Null);
                 }
             }

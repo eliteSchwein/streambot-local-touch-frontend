@@ -1,10 +1,12 @@
 import { Theme } from "../theme.slint";
-import { SystemMetric, SystemStats, SystemStorage, UpdateEntry } from "../types.slint";
+import { StartupComponent, SystemMetric, SystemStats, SystemStorage, UpdateEntry } from "../types.slint";
 import { DrawerEmpty, GlassCard, Md3Button, Scroller } from "../components/common.slint";
 import { SystemDetail, SystemHeading, SystemProgress, SystemRing } from "../components/system.slint";
 import { SpeedtestCard } from "../components/speedtest.slint";
 
 export component SystemPage inherits HorizontalLayout {
+    in property <[StartupComponent]> startup-components;
+    pure callback startup-component-name(string) -> string;
     in property <SystemStats> system-stats;
     in property <SystemStorage> system-storage;
     in property <bool> updates-available;
@@ -47,6 +49,25 @@ export component SystemPage inherits HorizontalLayout {
     VerticalLayout {
         spacing: 8px;
         width: (root.width - 28px) / 2;
+        if root.startup-components.length > 0 && root.startup-components[0].state != "ready" : GlassCard {
+            height: 126px;
+            VerticalLayout {
+                padding: 12px;
+                spacing: 6px;
+                SystemHeading { text: root.loc("system_startup_components"); }
+                Scroller {
+                    min-height: 0px;
+                    VerticalLayout {
+                        for component in root.startup-components : SystemDetail {
+                            height: 22px;
+                            title: root.startup-component-name(component.id);
+                            value: root.loc("connect_state_" + component.state);
+                            value-color: component.state == "failed" ? Theme.error : Theme.text;
+                        }
+                    }
+                }
+            }
+        }
         GlassCard {
             height: 165px;
             VerticalLayout {

@@ -132,6 +132,9 @@ impl Settings {
     pub(crate) fn ws_url(&self) -> String {
         format!("ws://{}:{}", self.host, self.ws_port)
     }
+    pub(crate) fn dashboard_ws_url(&self) -> String {
+        format!("{}/?dashboard=true", self.ws_url())
+    }
 }
 
 pub(crate) mod dashboard;

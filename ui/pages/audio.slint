@@ -1,6 +1,7 @@
 import { Theme } from "../theme.slint";
 import { AudioEntry } from "../types.slint";
 import { DrawerEmpty, GlassCard, Scroller } from "../components/common.slint";
+import { StartupCardStatus } from "../components/dashboard.slint";
 import { AudioChannelStrip, KioskAudioRow } from "../components/audio.slint";
 
 component AudioCardHeader inherits Text {
@@ -14,6 +15,7 @@ component AudioCardHeader inherits Text {
 // The backend lists virtual devices first, so the first `virtual-count` entries are virtual.
 export component AudioPage inherits HorizontalLayout {
     in property <string> connection;
+    in property <string> startup-state;
     in property <[AudioEntry]> audio-interfaces;
     in property <int> virtual-count;
     callback open-routing(string);
@@ -23,9 +25,16 @@ export component AudioPage inherits HorizontalLayout {
     property <int> physical-count: root.audio-interfaces.length - root.virtual-count;
     property <bool> ready: root.connection == "Connected";
 
+    property <bool> show-startup: root.startup-state != "" && root.startup-state != "ready";
     padding: 10px;
     spacing: 8px;
-    GlassCard {
+    if root.show-startup : StartupCardStatus {
+        horizontal-stretch: 1;
+        state: root.startup-state;
+        label: root.loc("audio");
+        status-label: root.loc("connect_state_" + self.state);
+    }
+    if !root.show-startup : GlassCard {
         tint-opacity: 0.88;
         width: (root.width - 28px) / 2;
         VerticalLayout {
@@ -68,7 +77,7 @@ export component AudioPage inherits HorizontalLayout {
             }
         }
     }
-    GlassCard {
+    if !root.show-startup : GlassCard {
         tint-opacity: 0.88;
         VerticalLayout {
             padding: 12px;

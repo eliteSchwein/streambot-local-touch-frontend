@@ -31,7 +31,7 @@ impl Platform for TestDisplay {
 }
 
 #[test]
-fn startup_progress_tracks_backend_and_navigation_reveals() {
+fn startup_components_track_backend_and_navigation_reveals() {
     let window = MinimalSoftwareWindow::new(Default::default());
     let elapsed_offset = Rc::new(Cell::new(Duration::ZERO));
     slint::platform::set_platform(Box::new(TestDisplay {
@@ -55,64 +55,88 @@ fn startup_progress_tracks_backend_and_navigation_reveals() {
         window.draw_if_needed(|r| {
             r.render(&mut buffer, 800);
         });
-        let progress_width = buffer[..428 * 800]
-            .chunks_exact(800)
-            .map(|row| {
-                row[260..540]
-                    .iter()
-                    .filter(|&&pixel| pixel == active_pill)
-                    .count()
-            })
-            .max()
-            .unwrap();
-        (buffer[440 * 800 + 221], progress_width)
+        buffer[440 * 800 + 221]
     };
 
-    assert_eq!(render(0), (active_pill, 0));
-    backend::apply_startup_status(&app, "Loading cache", false);
-    let (boot_nav, early_width) = render(0);
-    assert_eq!(boot_nav, active_pill, "navigation is visible during boot");
-    assert!(early_width > 0);
-    assert_eq!(render(600).1, early_width, "time alone adds no progress");
-
-    backend::apply_startup_status(&app, "starting_audio", false);
-    let middle_width = render(0).1;
-    assert!(middle_width > early_width);
-    backend::apply_startup_status(&app, "unknown-stage", false);
-    assert_eq!(render(0).1, middle_width);
-    backend::apply_startup_status(&app, "loading_cache", false);
-    assert_eq!(
-        render(0).1,
-        middle_width,
-        "older stages do not move the bar backward"
+    assert_eq!(render(0), active_pill);
+    backend::apply_startup_status(
+        &app,
+        &json!({
+            "ready": false,
+            "components": [
+                {"id": "variables", "state": "ready", "duration_ms": 8},
+                {"id": "audio", "state": "loading"},
+                {"id": "obs", "state": "loading"},
+                {"id": "tts", "state": "pending"},
+            ],
+        }),
     );
+    let components = app.get_startup_components();
+    assert_eq!(components.row_count(), 4);
+    assert_eq!(components.row_data(0).unwrap().id, "audio");
+    assert_eq!(components.row_data(1).unwrap().state, "loading");
+    assert_eq!(render(0), active_pill, "navigation is visible during boot");
 
-    backend::apply_startup_status(&app, "updating_event_index", false);
-    assert!(render(0).1 > middle_width);
-    backend::apply_startup_status(&app, "finished", true);
-    assert_eq!(app.get_backend_progress(), 1.0);
+    backend::apply_startup_status(
+        &app,
+        &json!({
+            "ready": false,
+            "components": [
+                {"id": "audio", "state": "ready"},
+                {"id": "obs", "state": "failed"},
+                {"id": "tts", "state": "loading"},
+            ],
+        }),
+    );
+    let components = app.get_startup_components();
+    assert_eq!(components.row_data(0).unwrap().id, "tts");
+    assert_eq!(components.row_data(1).unwrap().state, "failed");
+    assert!(!app.get_backend_ready());
+
+    backend::apply_startup_status(
+        &app,
+        &json!({
+            "ready": false, "dashboard_ready": true,
+            "components": [{"id": "music_player", "state": "loading"}],
+        }),
+    );
+    assert!(app.get_backend_ready());
+    assert_eq!(
+        app.get_startup_components().row_data(0).unwrap().state,
+        "loading"
+    );
     app.set_connection("Connecting…".into());
-    assert_eq!(render(2000), (active_pill, 0));
+    assert_eq!(render(2000), active_pill);
 
     app.set_connection("Connected".into());
-    let first_frame = render(0).0;
+    let first_frame = render(0);
+    backend::apply_startup_components(&app, &json!([{"id": "music_player", "state": "ready"}]));
+    assert_eq!(
+        app.get_startup_components().row_data(0).unwrap().state,
+        "ready"
+    );
     assert_ne!(first_frame, active_pill, "the reveal starts on connection");
-    assert_ne!(render(300).0, first_frame, "navigation reveals over time");
-    assert_eq!(render(900).0, active_pill);
+    assert_ne!(render(300), first_frame, "navigation reveals over time");
+    assert_eq!(render(900), active_pill);
 
     app.set_connection("Disconnected — retrying".into());
-    assert_eq!(
-        render(0),
-        (active_pill, 0),
-        "navigation stays available offline and the boot indicator is gone"
-    );
+    assert_eq!(render(0), active_pill, "navigation stays available offline");
     app.set_connection("Connected".into());
-    assert_ne!(render(0).0, active_pill, "the reveal restarts on reconnect");
-    assert_eq!(render(1200).0, active_pill);
+    assert_ne!(render(0), active_pill, "the reveal restarts on reconnect");
+    assert_eq!(render(1200), active_pill);
 
     app.set_connection("Backend not ready".into());
-    backend::apply_startup_status(&app, "loading_cache", false);
-    assert_eq!(render(0).1, early_width, "a new boot starts a fresh bar");
+    backend::apply_startup_status(
+        &app,
+        &json!({
+            "ready": false, "components": [{"id": "audio", "state": "pending"}],
+        }),
+    );
+    assert!(!app.get_backend_ready());
+    assert_eq!(
+        app.get_startup_components().row_data(0).unwrap().state,
+        "pending"
+    );
 }
 
 #[test]
@@ -285,6 +309,8 @@ fn dashboard_playback_controls_share_a_center_line() {
     }))
     .unwrap();
     let app = App::new().unwrap();
+    let (tx, _rx) = mpsc::unbounded_channel();
+    ui_handlers::install(&app, tx);
     app.show().unwrap();
     window.set_size(PhysicalSize::new(800, 480));
     let mut buffer = vec![Rgb8Pixel::default(); 800 * 480];
@@ -338,14 +364,35 @@ fn dashboard_playback_controls_share_a_center_line() {
             assert!(center.abs_diff(center_y(549..646, icon_color)) <= 1);
 
             let position = LogicalPosition::new(597., center as f32);
-            app.window().dispatch_event(WindowEvent::PointerPressed {
-                position,
-                button: PointerEventButton::Left,
+            let tap_playback = || {
+                app.window().dispatch_event(WindowEvent::PointerPressed {
+                    position,
+                    button: PointerEventButton::Left,
+                });
+                app.window().dispatch_event(WindowEvent::PointerReleased {
+                    position,
+                    button: PointerEventButton::Left,
+                });
+            };
+
+            backend::apply_startup_components(
+                &app,
+                &json!([{"id": "music_player", "state": "loading"}]),
+            );
+            window.draw_if_needed(|r| {
+                r.render(&mut buffer, 800);
             });
-            app.window().dispatch_event(WindowEvent::PointerReleased {
-                position,
-                button: PointerEventButton::Left,
+            tap_playback();
+            assert!(action_rx.try_recv().is_err(), "loading card hides playback controls");
+
+            backend::apply_startup_components(
+                &app,
+                &json!([{"id": "music_player", "state": "ready"}]),
+            );
+            window.draw_if_needed(|r| {
+                r.render(&mut buffer, 800);
             });
+            tap_playback();
             assert_eq!(action_rx.try_recv().unwrap(), expected_action);
         }
     }

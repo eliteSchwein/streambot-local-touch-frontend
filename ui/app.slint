@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { ActionRow, AudioEntry, AutoMacroEntry, BatteryDetails, BluetoothRow, ChannelPointRow, DashboardMacroEntry, DashboardMacroSelection, DiagnosticRow, EthernetRow, InteractionEntry, PickerEntry, ProcessUsage, RendererInfo, SavedWifiRow, SystemStats, SystemStorage, UpdateEntry, WifiRow } from "types.slint";
+import { ActionRow, AudioEntry, AutoMacroEntry, BatteryDetails, BluetoothRow, ChannelPointRow, DashboardMacroEntry, DashboardMacroSelection, DiagnosticRow, EthernetRow, InteractionEntry, PickerEntry, ProcessUsage, RendererInfo, SavedWifiRow, StartupComponent, SystemStats, SystemStorage, UpdateEntry, WifiRow } from "types.slint";
 import { DashboardPage, DashboardFeedback } from "pages/dashboard.slint";
 import { AudioPage } from "pages/audio.slint";
 import { ControlsPage } from "pages/controls.slint";
@@ -18,7 +18,7 @@ import { BatteryDialog } from "components/battery-dialog.slint";
 
 // Re-exported so the generated Rust API keeps these names.
 export { Theme } from "theme.slint";
-export { BatteryDetails, DashboardMacroSelection, DiagnosticRow, ProcessUsage, RendererInfo } from "types.slint";
+export { StartupComponent, BatteryDetails, DashboardMacroSelection, DiagnosticRow, ProcessUsage, RendererInfo } from "types.slint";
 export { EthernetRow, WifiRow, SavedWifiRow, BluetoothRow, ActionRow, ChannelPointRow, SystemStats, StorageEntry, SystemStorage, UpdateEntry, AudioLink, AudioEntry, InteractionEntry, DashboardMacroEntry, AutoMacroEntry, PickerEntry } from "types.slint";
 
 export component App inherits Window {
@@ -35,12 +35,12 @@ export component App inherits Window {
     in property <[DiagnosticRow]> device-diagnostics;
     callback sample-dev-usage(bool) -> ProcessUsage;
     in-out property <string> connection: "Waiting for backend";
-    in-out property <string> backend-stage: "";
-    in-out property <float> backend-progress;
+    in-out property <[StartupComponent]> startup-components;
     in-out property <bool> backend-ready;
     pure callback locale-text(string, string) -> string;
     pure callback fill-text(string, string, string) -> string;
-    pure callback startup-stage(string, string) -> string;
+    pure callback startup-component-name(string, string) -> string;
+    pure callback startup-component-state([StartupComponent], string) -> string;
     in-out property <string> detail: "";
     in-out property <string> track;
     in-out property <string> music-state: "";
@@ -433,6 +433,7 @@ export component App inherits Window {
                 height: parent.height;
                 connection: root.connection;
                 dashboard-editing: root.dashboard-editing;
+                startup-state(id) => { return root.startup-component-state(root.startup-components, id); }
                 view-left-0: root.view-left-0;
                 view-left-1: root.view-left-1;
                 view-right-0: root.view-right-0;
@@ -473,6 +474,7 @@ export component App inherits Window {
                 width: parent.width;
                 height: parent.height;
                 connection: root.connection;
+                startup-state: root.startup-component-state(root.startup-components, "audio");
                 audio-interfaces: root.audio-interfaces;
                 virtual-count: root.audio-virtual-count(root.audio-interfaces);
                 open-routing(id) => { root.routing = id; }
@@ -501,6 +503,8 @@ export component App inherits Window {
                 x: root.page-x(3);
                 width: parent.width;
                 height: parent.height;
+                startup-components: root.startup-components;
+                startup-component-name(id) => { return root.startup-component-name(root.language, id); }
                 system-stats: root.system-stats;
                 system-storage: root.system-storage;
                 updates-available: root.updates-available;
@@ -588,11 +592,7 @@ export component App inherits Window {
             if root.connection-overlay-shown && root.page != 4 : ConnectionOverlay {
                 width: parent.width;
                 height: parent.height;
-                backend-stage: root.backend-stage;
-                progress: root.backend-progress;
                 backend-ready: root.backend-ready;
-                language: root.language;
-                startup-stage(language, stage) => { return root.startup-stage(language, stage); }
                 loc(key) => { return root.loc(key); }
             }
             if root.dev-page-enabled && root.page-shown(5) : DevPage {

@@ -23,7 +23,14 @@ pub(crate) fn install(ui: &App, command_tx: mpsc::UnboundedSender<(String, Value
     });
     ui.on_locale_text(|language, key| crate::i18n::text(&language, &key).into());
     ui.on_fill_text(|text, token, value| text.replace(token.as_str(), value.as_str()).into());
-    ui.on_startup_stage(|language, stage| crate::i18n::stage(&language, &stage).into());
+    ui.on_startup_component_name(|language, id| crate::i18n::component(&language, &id).into());
+    ui.on_startup_component_state(|components, id| {
+        components
+            .iter()
+            .find(|component| component.id == id)
+            .map(|component| component.state)
+            .unwrap_or_default()
+    });
     ui.set_language(crate::config::dashboard::language().into());
     let weak = ui.as_weak();
     ui.on_keyboard_input(move |key| {

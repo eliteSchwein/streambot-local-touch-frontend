@@ -2,7 +2,35 @@
 import { Spinner } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { AutoMacroEntry, DashboardMacroEntry, InteractionEntry } from "../types.slint";
-import { DashboardSwitch, GlassCard, PillButton, Scroller } from "common.slint";
+import { DashboardSwitch, GlassCard, LoadingSpinner, PillButton, Scroller } from "common.slint";
+
+export component StartupCardStatus inherits GlassCard {
+    in property <string> state;
+    in property <string> label;
+    in property <string> status-label;
+    tint-opacity: 0.96;
+
+    TouchArea {}
+    VerticalLayout {
+        alignment: center;
+        spacing: 8px;
+        padding: 8px;
+        Text {
+            text: root.label;
+            color: Theme.text; font-size: 15px; font-weight: 600; horizontal-alignment: center;
+        }
+        HorizontalLayout {
+            alignment: center;
+            spacing: 8px;
+            if root.state == "loading" : LoadingSpinner { size: 14px; }
+            Text {
+                text: root.status-label;
+                color: root.state == "failed" ? Theme.error : Theme.muted;
+                font-size: 13px; vertical-alignment: center;
+            }
+        }
+    }
+}
 
 export component DashboardMacroCard inherits GlassCard {
     tint-opacity: 0.88;

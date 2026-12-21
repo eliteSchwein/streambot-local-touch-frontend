@@ -19,18 +19,13 @@ pub(crate) fn text(language: &str, key: &str) -> String {
         .into()
 }
 
-pub(crate) fn stage(language: &str, stage: &str) -> String {
-    let stage = stage.trim();
-    if stage.is_empty() {
-        return text(language, "connect_starting_stage");
-    }
-    let key = format!("connect_stage_{}", startup_stage_id(stage));
+pub(crate) fn component(language: &str, id: &str) -> String {
+    let key = format!("connect_component_{id}");
     let translated = text(language, &key);
     if translated != key {
         return translated;
     }
-    stage
-        .split(['_', '-', ' '])
+    id.split(['_', '-'])
         .filter(|word| !word.is_empty())
         .map(|word| {
             let mut letters = word.chars();
@@ -39,10 +34,6 @@ pub(crate) fn stage(language: &str, stage: &str) -> String {
         })
         .collect::<Vec<_>>()
         .join(" ")
-}
-
-pub(crate) fn startup_stage_id(stage: &str) -> String {
-    stage.trim().to_ascii_lowercase().replace([' ', '-'], "_")
 }
 
 #[cfg(test)]
@@ -60,10 +51,9 @@ mod tests {
     }
 
     #[test]
-    fn startup_stages_are_localized_and_unknown_stages_are_readable() {
-        assert_eq!(super::stage("en", "loading_cache"), "Loading cache…");
-        assert_eq!(super::stage("de", "loading_cache"), "Cache wird geladen…");
-        assert_eq!(super::stage("de", ""), "Warte auf Backend");
-        assert_eq!(super::stage("en", "new-stage"), "New Stage");
+    fn startup_components_are_localized_and_unknown_ids_are_readable() {
+        assert_eq!(super::component("en", "variables"), "Variables");
+        assert_eq!(super::component("de", "variables"), "Variablen");
+        assert_eq!(super::component("en", "new_component"), "New Component");
     }
 }
