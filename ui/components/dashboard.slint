@@ -4,31 +4,24 @@ import { Theme } from "../theme.slint";
 import { AutoMacroEntry, DashboardMacroEntry, InteractionEntry } from "../types.slint";
 import { DashboardSwitch, GlassCard, LoadingSpinner, PillButton, Scroller } from "common.slint";
 
-export component StartupCardStatus inherits GlassCard {
-    in property <string> state;
+export component StartupLoadingStatus inherits HorizontalLayout {
     in property <string> label;
-    in property <string> status-label;
-    tint-opacity: 0.96;
 
-    TouchArea {}
+    vertical-stretch: 0;
+    alignment: start;
+    spacing: 6px;
     VerticalLayout {
+        width: 16px;
+        min-height: 16px;
         alignment: center;
-        spacing: 8px;
-        padding: 8px;
-        Text {
-            text: root.label;
-            color: Theme.text; font-size: 15px; font-weight: 600; horizontal-alignment: center;
-        }
-        HorizontalLayout {
-            alignment: center;
-            spacing: 8px;
-            if root.state == "loading" : LoadingSpinner { size: 14px; }
-            Text {
-                text: root.status-label;
-                color: root.state == "failed" ? Theme.error : Theme.muted;
-                font-size: 13px; vertical-alignment: center;
-            }
-        }
+        LoadingSpinner { size: 16px; }
+    }
+    Text {
+        text: root.label;
+        color: Theme.muted;
+        font-size: 13px;
+        vertical-alignment: center;
+        overflow: elide;
     }
 }
 
@@ -37,6 +30,7 @@ export component DashboardMacroCard inherits GlassCard {
     in property <[DashboardMacroEntry]> macros;
     in property <[AutoMacroEntry]> automatic;
     in property <bool> auto-mode;
+    in property <string> loading-label;
     in property <bool> enabled: true;
     in property <string> empty-label;
     callback run(string);
@@ -44,11 +38,20 @@ export component DashboardMacroCard inherits GlassCard {
     vertical-stretch: 1;
     min-height: 0px;
     preferred-height: 180px;
+    property <bool> loading-in-row: root.loading-label != "" && root.auto-mode && root.automatic.length > 0;
+    property <bool> loading-above-rows: root.loading-label != "" && !root.loading-in-row;
+    if root.loading-above-rows : StartupLoadingStatus {
+        x: 14px;
+        y: 10px;
+        width: root.width - 28px;
+        height: 18px;
+        label: root.loading-label;
+    }
     card-content := Rectangle {
         x: 14px;
-        y: 14px;
+        y: root.loading-above-rows ? 32px : 14px;
         width: parent.width - 28px;
-        height: parent.height - 28px;
+        height: max(0px, parent.height - self.y - 14px);
         clip: true;
         property <int> count: root.auto-mode ? root.automatic.length : root.macros.length;
         // Rows share the full card height; the minimum only matters for very small cards.
@@ -56,7 +59,7 @@ export component DashboardMacroCard inherits GlassCard {
             root.auto-mode ? 32px : 30px);
         // Taller rows get slightly larger labels so they don't look lost.
         property <length> label-size: clamp(self.row-height * 0.24, 11px, 15px);
-        if self.count == 0 : Text {
+        if self.count == 0 && (!root.auto-mode || root.loading-label == "") : Text {
             text: root.empty-label;
             color: Theme.muted;
             font-size: 10px;
@@ -66,7 +69,8 @@ export component DashboardMacroCard inherits GlassCard {
         rows := VerticalLayout {
             spacing: 4px;
             alignment: start;
-            for item in (root.auto-mode ? root.automatic : []) : Rectangle {
+            for item[index] in (root.auto-mode ? root.automatic : []) : Rectangle {
+                visible: !root.loading-in-row || index == 0;
                 height: card-content.row-height;
                 border-radius: 12px;
                 background: Theme.raised;
@@ -84,14 +88,21 @@ export component DashboardMacroCard inherits GlassCard {
                     padding-left: 14px;
                     padding-right: 6px;
                     spacing: 6px;
-                    Text {
-                        text: item.name;
-                        color: Theme.text;
+                    HorizontalLayout {
                         horizontal-stretch: 1;
-                        overflow: elide;
-                        font-size: card-content.label-size;
-                        font-weight: 500;
-                        vertical-alignment: center;
+                        alignment: start;
+                        spacing: 6px;
+                        if !root.loading-in-row : Text {
+                            text: item.name;
+                            color: Theme.text;
+                            overflow: elide;
+                            font-size: card-content.label-size;
+                            font-weight: 500;
+                            vertical-alignment: center;
+                        }
+                        if root.loading-in-row : StartupLoadingStatus {
+                            label: root.loading-label;
+                        }
                     }
                     VerticalLayout {
                         alignment: center;
@@ -140,6 +151,7 @@ export component DashboardMacroCard inherits GlassCard {
                         }
                     }
                 }
+                opacity: root.enabled ? 1 : 0.6;
                 macro-touch := TouchArea { enabled: root.enabled && item.state != "loading"; clicked => { root.run(item.name); } }
             }
         }
@@ -147,6 +159,8 @@ export component DashboardMacroCard inherits GlassCard {
 }
 
 component MusicIconButton inherits Rectangle {
+    in property <bool> enabled: true;
+    opacity: root.enabled ? 1 : 0.45;
     in property <image> icon;
     in property <bool> filled: false;
     in property <bool> selected: false;
@@ -170,10 +184,11 @@ component MusicIconButton inherits Rectangle {
             colorize: root.filled || root.selected ? Theme.on-primary : Theme.text;
         }
     }
-    music-tap := TouchArea { clicked => { root.clicked(); } }
+    music-tap := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
 }
 
 component MusicTransportControls inherits HorizontalLayout {
+    in property <bool> enabled: true;
     in property <bool> compact;
     in property <bool> playing;
     in property <bool> shuffle;
@@ -187,6 +202,7 @@ component MusicTransportControls inherits HorizontalLayout {
     alignment: space-around;
 
     MusicIconButton {
+        enabled: root.enabled;
         height: root.height;
         diameter: root.button-diameter;
         icon: @image-url("../icons/mdi/shuffle.svg");
@@ -194,12 +210,14 @@ component MusicTransportControls inherits HorizontalLayout {
         clicked => { root.action("shuffle"); }
     }
     MusicIconButton {
+        enabled: root.enabled;
         height: root.height;
         diameter: root.button-diameter;
         icon: @image-url("../icons/mdi/skip-previous.svg");
         clicked => { root.action("back"); }
     }
     MusicIconButton {
+        enabled: root.enabled;
         height: root.height;
         diameter: root.play-diameter;
         icon: root.playing ? @image-url("../icons/mdi/pause.svg") : @image-url("../icons/mdi/play.svg");
@@ -207,12 +225,14 @@ component MusicTransportControls inherits HorizontalLayout {
         clicked => { root.action(root.playing ? "pause" : "play"); }
     }
     MusicIconButton {
+        enabled: root.enabled;
         height: root.height;
         diameter: root.button-diameter;
         icon: @image-url("../icons/mdi/skip-next.svg");
         clicked => { root.action("next"); }
     }
     MusicIconButton {
+        enabled: root.enabled;
         height: root.height;
         diameter: root.button-diameter;
         icon: @image-url("../icons/mdi/repeat.svg");
@@ -242,6 +262,8 @@ export component CavaBars inherits Rectangle {
 }
 
 export component DashboardMusicCard inherits GlassCard {
+    in property <bool> enabled: true;
+    in property <string> loading-label;
     in property <string> title;
     in property <string> artist;
     in property <[float]> levels;
@@ -264,6 +286,9 @@ export component DashboardMusicCard inherits GlassCard {
         padding: 14px;
         padding-bottom: 10px;
         spacing: 6px;
+        if root.loading-label != "" : StartupLoadingStatus {
+            label: root.loading-label;
+        }
         HorizontalLayout {
             spacing: 10px;
             VerticalLayout {
@@ -277,7 +302,7 @@ export component DashboardMusicCard inherits GlassCard {
                 horizontal-stretch: 0;
                 spacing: 6px;
                 Text { horizontal-stretch: 0; text: root.requests-label; color: Theme.muted; font-size: 10px; vertical-alignment: center; }
-                VerticalLayout { alignment: center; DashboardSwitch { checked: root.requests; toggled => { root.action("songrequest_toggle"); } } }
+                VerticalLayout { alignment: center; DashboardSwitch { checked: root.requests; enabled: root.enabled; toggled => { root.action("songrequest_toggle"); } } }
             }
         }
         CavaBars {
@@ -288,6 +313,7 @@ export component DashboardMusicCard inherits GlassCard {
             gap: 6px;
         }
         MusicTransportControls {
+            enabled: root.enabled;
             compact: true;
             playing: root.playing;
             shuffle: root.shuffle;
@@ -320,6 +346,9 @@ export component DashboardMusicCard inherits GlassCard {
         padding: 20px;
         padding-bottom: 14px;
         spacing: 12px;
+        if root.loading-label != "" : StartupLoadingStatus {
+            label: root.loading-label;
+        }
         VerticalLayout {
             vertical-stretch: 0;
             spacing: 2px;
@@ -354,6 +383,7 @@ export component DashboardMusicCard inherits GlassCard {
             }
         }
         MusicTransportControls {
+            enabled: root.enabled;
             playing: root.playing;
             shuffle: root.shuffle;
             looping: root.looping;
@@ -364,12 +394,14 @@ export component DashboardMusicCard inherits GlassCard {
             alignment: center;
             spacing: 10px;
             Text { text: root.requests-label; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
-            VerticalLayout { alignment: center; DashboardSwitch { checked: root.requests; toggled => { root.action("songrequest_toggle"); } } }
+            VerticalLayout { alignment: center; DashboardSwitch { checked: root.requests; enabled: root.enabled; toggled => { root.action("songrequest_toggle"); } } }
         }
     }
 }
 
 export component DashboardInteractionsCard inherits GlassCard {
+    in property <bool> enabled: true;
+    in property <string> loading-label;
     in property <[InteractionEntry]> items;
     in property <string> empty-label;
     in property <bool> read-only;
@@ -390,6 +422,9 @@ export component DashboardInteractionsCard inherits GlassCard {
     VerticalLayout {
         padding: root.read-only ? 0px : 14px;
         spacing: 5px;
+        if root.loading-label != "" : StartupLoadingStatus {
+            label: root.loading-label;
+        }
         if root.items.length == 0 : Text {
             vertical-stretch: 1;
             text: root.empty-label;
@@ -439,7 +474,7 @@ export component DashboardInteractionsCard inherits GlassCard {
                         }
                         if !root.read-only : VerticalLayout {
                             alignment: center;
-                            MusicIconButton { diameter: 34px; icon: @image-url("../icons/mdi/close.svg"); clicked => { root.remove(item.uuid); } }
+                            MusicIconButton { enabled: root.enabled; diameter: 34px; icon: @image-url("../icons/mdi/close.svg"); clicked => { root.remove(item.uuid); } }
                         }
                     }
                 }

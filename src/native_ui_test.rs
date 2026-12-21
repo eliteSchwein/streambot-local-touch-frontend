@@ -325,9 +325,6 @@ fn dashboard_playback_controls_share_a_center_line() {
             r.render(&mut buffer, 800);
         });
     }
-    app.set_cava_bars(ModelRc::default());
-    app.set_music_shuffle(true);
-    app.set_music_loop(true);
     let (action_tx, action_rx) = std::sync::mpsc::channel();
     app.on_music_action(move |action| action_tx.send(action).unwrap());
 
@@ -341,6 +338,34 @@ fn dashboard_playback_controls_share_a_center_line() {
         g: 0x2e,
         b: 0x6f,
     };
+    app.set_right_slot_0("macros".into());
+    let mut store = crate::state::store::Store::default();
+    crate::notifications::apply(
+        &app,
+        &mut store,
+        "notify_music_update",
+        &json!({"title": "Previous session", "status": "playing"}),
+    );
+    app.set_cava_bars(ModelRc::new(VecModel::from(vec![45.0; 5])));
+    backend::clear_dashboard_session(&app, &mut store);
+    assert!(app.get_music_title().is_empty());
+    assert!(!app.get_music_playing());
+    assert!(app.get_cava_bars().iter().all(|level| level == 0.0));
+    backend::apply_startup_components(
+        &app,
+        &json!([{"id": "music_player", "state": "pending"}]),
+    );
+    assert!(!app.get_music_visible(), "startup keeps the configured macro card");
+    assert_eq!(app.get_right_slot_0(), "macros");
+    backend::apply_startup_components(
+        &app,
+        &json!([{"id": "music_player", "state": "ready"}]),
+    );
+    app.set_right_slot_0("music".into());
+    app.set_cava_bars(ModelRc::default());
+    app.set_music_shuffle(true);
+    app.set_music_loop(true);
+
     for lower_slot in ["", "interactions"] {
         app.set_right_slot_1(lower_slot.into());
         for (playing, expected_action) in [(false, "play"), (true, "pause")] {
@@ -375,15 +400,44 @@ fn dashboard_playback_controls_share_a_center_line() {
                 });
             };
 
-            backend::apply_startup_components(
-                &app,
-                &json!([{"id": "music_player", "state": "loading"}]),
-            );
-            window.draw_if_needed(|r| {
-                r.render(&mut buffer, 800);
-            });
-            tap_playback();
-            assert!(action_rx.try_recv().is_err(), "loading card hides playback controls");
+            for state in ["pending", "loading"] {
+                backend::apply_startup_components(
+                    &app,
+                    &json!([{"id": "music_player", "state": state}]),
+                );
+                window.draw_if_needed(|r| {
+                    r.render(&mut buffer, 800);
+                });
+
+                let inset = if lower_slot.is_empty() { 20 } else { 14 };
+                let spinner_x = 404 + inset;
+                let spinner_y = 10 + inset;
+                let spinner_pixels = |pixels: &[Rgb8Pixel]| -> Vec<Rgb8Pixel> {
+                    pixels
+                        .chunks_exact(800)
+                        .skip(spinner_y)
+                        .take(16)
+                        .flat_map(|row| row[spinner_x..spinner_x + 16].iter().copied())
+                        .collect()
+                };
+                let first_frame = spinner_pixels(&buffer);
+                assert!(
+                    first_frame.contains(&primary),
+                    "{state} shows the loading circle"
+                );
+
+                elapsed_offset.set(elapsed_offset.get() + Duration::from_millis(150));
+                slint::platform::update_timers_and_animations();
+                window.draw_if_needed(|r| {
+                    r.render(&mut buffer, 800);
+                });
+                assert!(
+                    spinner_pixels(&buffer) != first_frame,
+                    "{state} animates the loading circle"
+                );
+                tap_playback();
+                assert!(action_rx.try_recv().is_err(), "{state} disables playback");
+            }
 
             backend::apply_startup_components(
                 &app,

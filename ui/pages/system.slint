@@ -61,8 +61,8 @@ export component SystemPage inherits HorizontalLayout {
                         for component in root.startup-components : SystemDetail {
                             height: 22px;
                             title: root.startup-component-name(component.id);
-                            value: root.loc("connect_state_" + component.state);
-                            value-color: component.state == "failed" ? Theme.error : Theme.text;
+                            loading: component.state != "ready";
+                            value: root.loc(self.loading ? "connect_state_loading" : "connect_state_ready");
                         }
                     }
                 }

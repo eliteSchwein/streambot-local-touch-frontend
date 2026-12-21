@@ -95,7 +95,7 @@ fn parse(text: &str, count: usize) -> Option<Vec<f32>> {
 
 /// Updates the bars in place. Replacing the model would make Slint rebuild the
 /// bar elements every frame, restarting their height animations (flicker).
-fn push_bars(app: &App, frame: &[f32]) {
+pub(super) fn push_bars(app: &App, frame: &[f32]) {
     let current = app.get_cava_bars();
     if let Some(model) = current.as_any().downcast_ref::<VecModel<f32>>() {
         if model.row_count() == frame.len() {

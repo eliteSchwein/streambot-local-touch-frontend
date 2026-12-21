@@ -314,6 +314,7 @@
   "dashboard_reset": "Zurücksetzen",
   "dashboard_cards": "Karten",
   "dashboard_macro_selection": "Makros (max. 4)",
+  "dashboard_loading_card": "Lade %1…",
   "dashboard_card_interactions": "Interaktionen",
   "dashboard_card_auto_macros": "Auto-Makros",
   "dashboard_card_macros": "Makros",

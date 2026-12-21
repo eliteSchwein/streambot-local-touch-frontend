@@ -73,6 +73,17 @@ pub(crate) const ENDPOINTS: &[&str] = &[
     "notify_startup_update",
 ];
 
+pub(super) fn clear_dashboard_session(app: &App, store: &mut Store) {
+    store.reset();
+    for method in ENDPOINTS
+        .iter()
+        .filter(|m| !matches!(**m, "notify_settings_update" | "notify_startup_update"))
+    {
+        crate::notifications::apply(app, store, method, &Value::Null);
+    }
+    cava::push_bars(app, &[0.0; 5]);
+}
+
 struct PendingRequest {
     method: String,
     sent: time::Instant,
@@ -279,13 +290,7 @@ pub(crate) async fn run(
             app.invoke_cancel_updates();
             app.set_osd_visible(false);
             if let Ok(mut state) = disconnected_store.lock() {
-                state.reset();
-                for method in ENDPOINTS
-                    .iter()
-                    .filter(|m| !matches!(**m, "notify_settings_update" | "notify_startup_update"))
-                {
-                    crate::notifications::apply(&app, &mut state, method, &Value::Null);
-                }
+                clear_dashboard_session(&app, &mut state);
             }
         });
         time::sleep(Duration::from_secs(2)).await;

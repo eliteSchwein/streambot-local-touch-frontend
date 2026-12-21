@@ -59,9 +59,16 @@ export component LoadingSpinner inherits Rectangle {
         viewbox-height: 24;
         stroke: Theme.primary;
         stroke-width: 3px;
-        transform-rotation: mod(animation-tick(), 900ms) / 900ms * 360deg;
-        MoveTo { x: 12; y: 1.5; }
-        ArcTo { x: 22.5; y: 12; radius-x: 10.5; radius-y: 10.5; sweep: true; }
+        property <angle> start: mod(animation-tick(), 900ms) / 900ms * 360deg;
+        property <angle> end: self.start + 90deg;
+        MoveTo { x: 12 + 10.5 * sin(parent.start); y: 12 - 10.5 * cos(parent.start); }
+        ArcTo {
+            x: 12 + 10.5 * sin(parent.end);
+            y: 12 - 10.5 * cos(parent.end);
+            radius-x: 10.5;
+            radius-y: 10.5;
+            sweep: true;
+        }
     }
 }
 

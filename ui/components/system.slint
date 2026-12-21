@@ -1,5 +1,6 @@
 // System page widgets: usage rings, details and progress bars.
 import { Theme } from "../theme.slint";
+import { LoadingSpinner } from "common.slint";
 
 export component SystemHeading inherits Text {
     color: Theme.text;
@@ -46,6 +47,7 @@ export component SystemRing inherits Rectangle {
 export component SystemDetail inherits HorizontalLayout {
     in property <string> title;
     in property <string> value;
+    in property <bool> loading;
     in property <color> tint: transparent;
     in property <color> value-color: Theme.text;
     in property <length> font-size: 12px;
@@ -68,6 +70,11 @@ export component SystemDetail inherits HorizontalLayout {
         vertical-alignment: center;
         overflow: elide;
         horizontal-stretch: 1;
+    }
+    if root.loading : VerticalLayout {
+        width: 14px;
+        alignment: center;
+        LoadingSpinner { size: 14px; }
     }
     Text {
         text: root.value;

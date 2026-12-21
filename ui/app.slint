@@ -479,6 +479,7 @@ export component App inherits Window {
                 virtual-count: root.audio-virtual-count(root.audio-interfaces);
                 open-routing(id) => { root.routing = id; }
                 change-volume(item, value, mute) => { root.change-volume(item, value, mute); }
+                fill-text(text, marker, value) => { return root.fill-text(text, marker, value); }
                 loc(key) => { return root.loc(key); }
             }
             if root.page-shown(2) : ControlsPage {

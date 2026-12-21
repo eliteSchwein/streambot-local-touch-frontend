@@ -1,14 +1,27 @@
 import { Theme } from "../theme.slint";
 import { AudioEntry } from "../types.slint";
 import { DrawerEmpty, GlassCard, Scroller } from "../components/common.slint";
-import { StartupCardStatus } from "../components/dashboard.slint";
+import { StartupLoadingStatus } from "../components/dashboard.slint";
 import { AudioChannelStrip, KioskAudioRow } from "../components/audio.slint";
 
-component AudioCardHeader inherits Text {
-    color: Theme.text;
-    font-size: 15px;
-    font-weight: 600;
-    overflow: elide;
+component AudioCardHeader inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> loading-label;
+
+    spacing: 8px;
+    vertical-stretch: 0;
+    alignment: start;
+    if root.loading-label == "" : Text {
+        text: root.title;
+        color: Theme.text;
+        font-size: 15px;
+        font-weight: 600;
+        overflow: elide;
+        vertical-alignment: center;
+    }
+    if root.loading-label != "" : StartupLoadingStatus {
+        label: root.loading-label;
+    }
 }
 
 // Two cards like the home page: virtual devices as a mixer on the left, physical outputs on the right.
@@ -21,26 +34,28 @@ export component AudioPage inherits HorizontalLayout {
     callback open-routing(string);
     callback change-volume(AudioEntry, float, bool);
     pure callback loc(string) -> string;
+    pure callback fill-text(string, string, string) -> string;
+
+    pure function loading-label(title: string) -> string {
+        return root.show-startup ? root.fill-text(root.loc("dashboard_loading_card"), "%1", title) : "";
+    }
 
     property <int> physical-count: root.audio-interfaces.length - root.virtual-count;
-    property <bool> ready: root.connection == "Connected";
+    property <bool> ready: root.connection == "Connected" && !root.show-startup;
 
     property <bool> show-startup: root.startup-state != "" && root.startup-state != "ready";
     padding: 10px;
     spacing: 8px;
-    if root.show-startup : StartupCardStatus {
-        horizontal-stretch: 1;
-        state: root.startup-state;
-        label: root.loc("audio");
-        status-label: root.loc("connect_state_" + self.state);
-    }
-    if !root.show-startup : GlassCard {
+    GlassCard {
         tint-opacity: 0.88;
         width: (root.width - 28px) / 2;
         VerticalLayout {
             padding: 12px;
             spacing: 10px;
-            AudioCardHeader { text: root.loc("audio_virtual_outputs"); }
+            AudioCardHeader {
+                title: root.loc("audio_virtual_outputs");
+                loading-label: root.loading-label(self.title);
+            }
             if root.virtual-count == 0 : DrawerEmpty { text: root.loc("audio_no_virtual_outputs"); }
             if root.virtual-count > 0 : strip-scroller := Scroller {
                 VerticalLayout {
@@ -77,12 +92,15 @@ export component AudioPage inherits HorizontalLayout {
             }
         }
     }
-    if !root.show-startup : GlassCard {
+    GlassCard {
         tint-opacity: 0.88;
         VerticalLayout {
             padding: 12px;
             spacing: 10px;
-            AudioCardHeader { text: root.loc("audio_physical_outputs"); }
+            AudioCardHeader {
+                title: root.loc("audio_physical_outputs");
+                loading-label: root.loading-label(self.title);
+            }
             if root.physical-count == 0 : DrawerEmpty { text: root.loc("audio_no_physical_outputs"); }
             if root.physical-count > 0 : Scroller {
                 VerticalLayout {
