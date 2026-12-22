@@ -11,6 +11,7 @@ SCRIPTPATH="$( cd "$(dirname "$0")" >/dev/null 2>&1 ; pwd -P )"
 
 MCSERVICENAME="streambottouch"
 MCCONFIGFILE="/home/$(whoami)/.config/streambot/streambot-touch.cfg"
+ASSUME_YES=0
 
 status_msg(){ echo; echo -e "${yellow}###### $1${default}"; }
 ok_msg(){ echo -e "${green}>>>>>> $1${default}"; }
@@ -22,6 +23,9 @@ for ARGUMENT in "$@"; do
   VALUE=$(echo "$ARGUMENT" | cut -f2- -d=)
 
   case "$KEY" in
+    --yes|-y)
+      ASSUME_YES=1
+      ;;
     --config_path|--app_config)
       MCCONFIGFILE="${VALUE}"
       ;;
@@ -63,8 +67,13 @@ check_distribution() {
 questions() {
   title_msg "Welcome to the Streambot Touch kiosk installer."
 
-  status_msg "Please enter your Streambot Touch config file"
-  read -p "$cyan Config file (leave empty for $MCCONFIGFILE): $default" config_file
+  config_file=""
+
+  # The installer may run as `curl ... | bash`: questions are read from the terminal, not from stdin.
+  if [[ "$ASSUME_YES" != 1 && -r /dev/tty ]] && { : </dev/tty; } 2>/dev/null; then
+    status_msg "Please enter your Streambot Touch config file"
+    read -r -p "$cyan Config file (leave empty for $MCCONFIGFILE): $default" config_file </dev/tty
+  fi
 
   if [[ "$config_file" != "" ]]; then
     MCCONFIGFILE="$config_file"

@@ -36,6 +36,16 @@ The energy dialog shows the current charge, estimated time remaining or time unt
 
 The dialog lists the profiles provided by `power-profiles-daemon` and highlights the active profile. Switching requires the daemon and Polkit permission. The kiosk installer grants profile switching to the configured kiosk user.
 
+## Install
+
+On Debian 13 (Trixie) or Raspberry Pi OS based on it, run this as your normal user. No clone is needed.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/eliteSchwein/streambot-local-touch-frontend/main/scripts/install-remote.sh | bash
+```
+
+The Streambot backend installer can install this kiosk as well (it asks), see the backend's `INSTALL.md`. Running the command again updates the kiosk. It asks for the config file (`--yes` takes the default), adds the APT repository, installs the kiosk with labwc, audio, network and power permissions, and starts the `streambottouch` service. Reboot afterwards.
+
 ## Debian package
 
 Build on the Debian release and architecture that will run the kiosk. Install the native build dependencies and build the package.
