@@ -133,7 +133,7 @@ impl Settings {
         format!("ws://{}:{}", self.host, self.ws_port)
     }
     pub(crate) fn dashboard_ws_url(&self) -> String {
-        format!("{}/?dashboard=true", self.ws_url())
+        format!("{}/?dashboard=true&name=touch-interface", self.ws_url())
     }
 }
 
